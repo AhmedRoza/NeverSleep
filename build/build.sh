@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds NeverSleep.exe for Windows (cross-compiles from Linux/macOS/Windows with Go 1.22+).
-# Run from anywhere: ./build/build.sh
+# Run from anywhere: bash build/build.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
 go install github.com/tc-hib/go-winres@latest
