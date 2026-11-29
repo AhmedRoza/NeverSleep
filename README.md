@@ -25,13 +25,24 @@
 
 **Version 2027.0.0** · Windows 10 / 11 (x64) · [Download the latest release](../../releases/latest)
 
-<p align="center">
-  <img src="docs/screenshots/home.png" width="280" alt="Home screen while awake">
-  &nbsp;
-  <img src="docs/screenshots/settings.png" width="280" alt="Settings with the icon picker">
-  &nbsp;
-  <img src="docs/screenshots/light.png" width="280" alt="Light theme">
-</p>
+
+## A quick tour
+
+<table>
+<tr>
+<td align="center" width="25%"><img src="docs/screenshots/home.png" alt="Home screen while awake"><br><sub><b>1. Home</b><br>The round button, timer and battery</sub></td>
+<td align="center" width="25%"><img src="docs/screenshots/home-more.png" alt="Devices, timer and program cards"><br><sub><b>2. Devices and timer</b><br>Connected devices and the timer card</sub></td>
+<td align="center" width="25%"><img src="docs/screenshots/home-bottom.png" alt="Bottom of the home list"><br><sub><b>3. Program card</b><br>Until a program closes, minimize and stop</sub></td>
+<td align="center" width="25%"><img src="docs/screenshots/stopped.png" alt="Stopped state, gray"><br><sub><b>4. Stopped</b><br>Quiet and gray while off</sub></td>
+</tr>
+<tr>
+<td align="center" width="25%"><img src="docs/screenshots/settings.png" alt="Settings with the icon picker"><br><sub><b>5. Settings</b><br>Six tray icons to choose from</sub></td>
+<td align="center" width="25%"><img src="docs/screenshots/appearance.png" alt="Appearance tab"><br><sub><b>6. Appearance</b><br>Theme, accent colour, delete button</sub></td>
+<td align="center" width="25%"><img src="docs/screenshots/contact.png" alt="Contact tab"><br><sub><b>7. Contact</b><br>Who made it</sub></td>
+<td align="center" width="25%"><img src="docs/screenshots/light.png" alt="Light theme"><br><sub><b>8. Light theme</b><br>The white theme</sub></td>
+</tr>
+</table>
+
 <p align="center"><sub>Interface previews rendered with sample data (sample battery and devices). They are not captures from a running Windows session.</sub></p>
 
 ## Features
@@ -53,14 +64,6 @@
 | ⌨ | **Global shortcut** | Ctrl+Alt+N toggles it from anywhere. You can change it. |
 | 🔄 | **Update check** | A button in Settings and in the tray menu tells you when a newer release exists. It never downloads or replaces anything by itself. |
 
-<p align="center">
-  <img src="docs/screenshots/home-more.png" width="260" alt="Devices, timer and program cards">
-  &nbsp;
-  <img src="docs/screenshots/home-bottom.png" width="260" alt="Bottom of the home list with the minimize and stop buttons">
-  &nbsp;
-  <img src="docs/screenshots/stopped.png" width="260" alt="Stopped state, gray">
-</p>
-<p align="center"><sub>Left to right: devices and the timer card, the program card with the minimize and stop buttons, and the gray stopped state. Interface preview with sample data, not a capture from a running Windows session.</sub></p>
 
 ## Settings and shortcuts
 
@@ -80,12 +83,6 @@
 | Settings | Tray icon | Sun |
 | Appearance | Theme and accent colour | AMOLED, teal |
 
-<p align="center">
-  <img src="docs/screenshots/appearance.png" width="260" alt="Appearance tab">
-  &nbsp;
-  <img src="docs/screenshots/contact.png" width="260" alt="Contact tab">
-</p>
-<p align="center"><sub>The Appearance tab (theme, accent colour, delete button) and the Contact tab. Interface preview with sample data, not a capture from a running Windows session.</sub></p>
 
 ## Install
 
@@ -147,14 +144,23 @@ When switched on, the app starts quietly in the tray, with no window, five minut
 You need Go 1.22 or newer. The Windows build can be cross-compiled from any system.
 
 ```bash
-./build.sh
+bash build/build.sh
 ```
 
-The script generates the Windows resources with [go-winres](https://github.com/tc-hib/go-winres) and builds `NeverSleep.exe` and its `.sha256` file. The tests cover the settings, timers, clock maths, battery estimate, device filtering and update checks:
+The script (run from any folder) generates the Windows resources with [go-winres](https://github.com/tc-hib/go-winres) and builds `NeverSleep.exe` and its `.sha256` file. The tests cover the settings, timers, clock maths, battery estimate, device filtering and update checks:
 
 ```bash
-go test ./...
+go test ./src/
 ```
+
+## Project layout
+
+| Path | What it is |
+|---|---|
+| `src/` | All Go source, the interface (`ui.html`), the embedded icons and the unit tests |
+| `build/` | `build.sh` and the Windows resource files (icon, version, manifest) |
+| `docs/` | The README banner and screenshots |
+| `go.mod`, `go.sum` | Go module files |
 
 ## Built with
 
