@@ -53,6 +53,15 @@
 | ⌨ | **Global shortcut** | Ctrl+Alt+N toggles it from anywhere. You can change it. |
 | 🔄 | **Update check** | A button in Settings and in the tray menu tells you when a newer release exists. It never downloads or replaces anything by itself. |
 
+<p align="center">
+  <img src="docs/screenshots/home-more.png" width="260" alt="Devices, timer and program cards">
+  &nbsp;
+  <img src="docs/screenshots/home-bottom.png" width="260" alt="Bottom of the home list with the minimize and stop buttons">
+  &nbsp;
+  <img src="docs/screenshots/stopped.png" width="260" alt="Stopped state, gray">
+</p>
+<p align="center"><sub>Left to right: devices and the timer card, the program card with the minimize and stop buttons, and the gray stopped state. Interface preview with sample data, not a capture from a running Windows session.</sub></p>
+
 ## Settings and shortcuts
 
 | Where | Item | Default |
@@ -70,6 +79,13 @@
 | Settings | Warning before the timer ends | 5 minutes |
 | Settings | Tray icon | Sun |
 | Appearance | Theme and accent colour | AMOLED, teal |
+
+<p align="center">
+  <img src="docs/screenshots/appearance.png" width="260" alt="Appearance tab">
+  &nbsp;
+  <img src="docs/screenshots/contact.png" width="260" alt="Contact tab">
+</p>
+<p align="center"><sub>The Appearance tab (theme, accent colour, delete button) and the Contact tab. Interface preview with sample data, not a capture from a running Windows session.</sub></p>
 
 ## Install
 
