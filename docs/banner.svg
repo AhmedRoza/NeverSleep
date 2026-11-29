@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 360" width="1200" height="360" role="img" aria-label="Never Sleep: keeps your laptop awake">
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#0f1a2b"/><stop offset=".55" stop-color="#14202f"/><stop offset="1" stop-color="#1a1d33"/>
+  </linearGradient>
+  <radialGradient id="g1"><stop offset="0" stop-color="#6fd6c4" stop-opacity=".42"/><stop offset="1" stop-color="#6fd6c4" stop-opacity="0"/></radialGradient>
+  <radialGradient id="g2"><stop offset="0" stop-color="#9d8cf0" stop-opacity=".36"/><stop offset="1" stop-color="#9d8cf0" stop-opacity="0"/></radialGradient>
+  <radialGradient id="g3"><stop offset="0" stop-color="#f4b98c" stop-opacity=".30"/><stop offset="1" stop-color="#f4b98c" stop-opacity="0"/></radialGradient>
+  <radialGradient id="sunglow"><stop offset="0" stop-color="#f7c456" stop-opacity=".55"/><stop offset="1" stop-color="#f7c456" stop-opacity="0"/></radialGradient>
+  <linearGradient id="word" x1="0" x2="1"><stop offset="0" stop-color="#e9f1f7"/><stop offset="1" stop-color="#9fe3d3"/></linearGradient>
+  <clipPath id="clip"><rect width="1200" height="360" rx="22"/></clipPath>
+  <style>
+    .drift1{animation:d1 16s ease-in-out infinite alternate}
+    .drift2{animation:d2 20s ease-in-out infinite alternate}
+    .drift3{animation:d3 24s ease-in-out infinite alternate}
+    @keyframes d1{from{transform:translate(0,0)}to{transform:translate(140px,40px)}}
+    @keyframes d2{from{transform:translate(0,0)}to{transform:translate(-160px,-30px)}}
+    @keyframes d3{from{transform:translate(0,0)}to{transform:translate(90px,-50px)}}
+    .rays{transform-origin:200px 180px;animation:spin 40s linear infinite}
+    @keyframes spin{to{transform:rotate(360deg)}}
+    .core{transform-origin:200px 180px;animation:breathe 5s ease-in-out infinite}
+    @keyframes breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.07)}}
+    .halo{transform-origin:200px 180px;animation:halo 5s ease-in-out infinite}
+    @keyframes halo{0%,100%{opacity:.7;transform:scale(1)}50%{opacity:1;transform:scale(1.18)}}
+    .tw{animation:tw 4s ease-in-out infinite}
+    @keyframes tw{0%,100%{opacity:.15}50%{opacity:.85}}
+    .fl{animation:fl 9s ease-in-out infinite}
+    @keyframes fl{0%{transform:translateY(0);opacity:0}15%{opacity:.7}85%{opacity:.7}100%{transform:translateY(-70px);opacity:0}}
+    .title{animation:rise 1.6s cubic-bezier(.2,.8,.2,1) both}
+    @keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+    .line{opacity:0;animation:cyc 15s ease-in-out infinite}
+    .l2{animation-delay:5s}.l3{animation-delay:10s}
+    @keyframes cyc{0%{opacity:0;transform:translateY(8px)}6%,28%{opacity:1;transform:none}34%,100%{opacity:0;transform:translateY(-6px)}}
+    .shine{animation:shine 7s ease-in-out infinite}
+    @keyframes shine{0%,100%{opacity:.55}50%{opacity:1}}
+  </style>
+</defs>
+<g clip-path="url(#clip)">
+  <rect width="1200" height="360" fill="url(#bg)"/>
+  <g class="drift1"><circle cx="260" cy="120" r="260" fill="url(#g1)"/></g>
+  <g class="drift2"><circle cx="900" cy="260" r="300" fill="url(#g2)"/></g>
+  <g class="drift3"><circle cx="620" cy="60" r="220" fill="url(#g3)"/></g>
+
+  <g fill="#dfe9f5">
+    <circle class="tw" cx="520" cy="46" r="1.6"/><circle class="tw" style="animation-delay:1s" cx="760" cy="80" r="1.3"/>
+    <circle class="tw" style="animation-delay:2s" cx="980" cy="52" r="1.8"/><circle class="tw" style="animation-delay:.5s" cx="1110" cy="140" r="1.4"/>
+    <circle class="tw" style="animation-delay:3s" cx="640" cy="310" r="1.5"/><circle class="tw" style="animation-delay:1.6s" cx="1040" cy="318" r="1.3"/>
+    <circle class="tw" style="animation-delay:2.4s" cx="410" cy="32" r="1.2"/><circle class="tw" style="animation-delay:.8s" cx="90" cy="60" r="1.5"/>
+    <circle class="tw" style="animation-delay:3.4s" cx="60" cy="290" r="1.7"/><circle class="tw" style="animation-delay:2.8s" cx="880" cy="30" r="1.2"/>
+  </g>
+  <g fill="#bfeee3">
+    <circle class="fl" cx="470" cy="330" r="3"/><circle class="fl" style="animation-delay:3s" cx="700" cy="340" r="2.4"/>
+    <circle class="fl" style="animation-delay:6s" cx="930" cy="335" r="3.2"/><circle class="fl" style="animation-delay:1.5s" cx="1130" cy="330" r="2.2"/>
+    <circle class="fl" style="animation-delay:4.5s" cx="330" cy="345" r="2.6"/>
+  </g>
+
+  <g>
+    <circle class="halo" cx="200" cy="180" r="130" fill="url(#sunglow)"/>
+    <g class="rays" stroke="#f7c456" stroke-width="6" stroke-linecap="round" opacity=".9">
+      <line x1="200" y1="92" x2="200" y2="66"/><line x1="200" y1="268" x2="200" y2="294"/>
+      <line x1="112" y1="180" x2="86" y2="180"/><line x1="288" y1="180" x2="314" y2="180"/>
+      <line x1="138" y1="118" x2="120" y2="100"/><line x1="262" y1="242" x2="280" y2="260"/>
+      <line x1="262" y1="118" x2="280" y2="100"/><line x1="138" y1="242" x2="120" y2="260"/>
+    </g>
+    <g class="core"><circle cx="200" cy="180" r="50" fill="#f7c456"/><circle cx="200" cy="180" r="50" fill="none" stroke="#fff1c4" stroke-opacity=".5" stroke-width="3"/></g>
+  </g>
+
+  <g class="title">
+    <text x="345" y="196" font-family="'Segoe UI','Helvetica Neue',Arial,sans-serif" font-size="92" font-weight="700" fill="url(#word)" letter-spacing="1">Never Sleep</text>
+    <rect class="shine" x="349" y="214" width="150" height="4" rx="2" fill="#f7c456"/>
+  </g>
+  <g font-family="'Segoe UI','Helvetica Neue',Arial,sans-serif" font-size="26" fill="#c9d6e6">
+    <text class="line" x="347" y="268">A small sun in the tray.</text>
+    <text class="line l2" x="347" y="268">Your laptop stays awake, while you do.</text>
+    <text class="line l3" x="347" y="268">Portable. Quiet. Easy on the eyes.</text>
+  </g>
+</g>
+</svg>
