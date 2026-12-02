@@ -5,11 +5,10 @@
 <br>
 
 [![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011%20(x64)-0078D6?style=flat-square&logo=windows11&logoColor=white)](https://github.com/AhmedRoza/NeverSleep/releases/latest)
-[![Version](https://img.shields.io/badge/version-2027.0.0-6fd6c4?style=flat-square)](https://github.com/AhmedRoza/NeverSleep/releases/latest)
+[![Version](https://img.shields.io/badge/version-2027.1.0-6fd6c4?style=flat-square)](https://github.com/AhmedRoza/NeverSleep/releases/latest)
 [![Portable](https://img.shields.io/badge/portable-no%20install-9d8cf0?style=flat-square)](#install)
-[![Size](https://img.shields.io/badge/size-7.4%20MB-f4b98c?style=flat-square)](https://github.com/AhmedRoza/NeverSleep/releases/latest)
+[![Size](https://img.shields.io/badge/size-8%20MB-f4b98c?style=flat-square)](https://github.com/AhmedRoza/NeverSleep/releases/latest)
 [![Go](https://img.shields.io/badge/Go-1.22-00ADD8?style=flat-square&logo=go&logoColor=white)](go.mod)
-[![WebView2](https://img.shields.io/badge/UI-WebView2-0078D6?style=flat-square&logo=microsoftedge&logoColor=white)](#requirements)
 [![License](https://img.shields.io/badge/license-MIT-2ea44f?style=flat-square)](LICENSE)
 
 </div>
@@ -23,7 +22,7 @@
 
 **Never Sleep** is a small Windows tray app that keeps your laptop awake while you need it. One round button turns it on. A timer, a clock time, or a program you name tells it when to let go. It is one portable file, nothing to install, and it is gentle on your eyes and your machine.
 
-**Version 2027.0.0** · Windows 10 / 11 (x64) · [Download the latest release](../../releases/latest)
+**Version 2027.1.0** · Windows 10 / 11 (x64) · [Download the latest release](../../releases/latest)
 
 
 ## A quick tour
@@ -56,6 +55,7 @@
 | 🔔 | **Warning before the end** | A tray notification and an in-window banner with a "+1 hour" button, 5 minutes before by default. |
 | 🔋 | **Battery card** | Percentage, charging state, and time left or time to full, with a green or red battery. |
 | 🎧 | **Connected devices** | Headphones, mouse, keyboard, flash drives and phones, read from Windows. Wireless devices that report it show their own battery. A rescan button refreshes the list. |
+| 🪟 | **Resizable window** | Drag the edges or maximize. The layout follows the size. Clicking the app again while it runs in the tray brings its window to the front. |
 | 🕒 | **Windows uptime** | How long Windows has been running, under the battery. |
 | 🌙 | **Smart sleep** | Optionally lets the laptop sleep inside a night window you choose. |
 | 🔌 | **On charger only** | Optionally stops keeping the laptop awake when it is unplugged. |
@@ -101,7 +101,7 @@ If Windows SmartScreen warns about an unknown publisher, choose More info, then 
 | Need | Details |
 |---|---|
 | System | Windows 10 or 11, 64-bit |
-| Window | Microsoft Edge WebView2 Runtime (already on Windows 11 and most up-to-date Windows 10). If it is missing the app tells you where to get it. |
+| Window | Drawn natively with Windows GDI+, so nothing extra to install. A backup window that uses the Microsoft Edge WebView2 Runtime opens only if the native window cannot start. |
 | Rights | A normal user account. No administrator rights. |
 | Space | About 8 MB for the exe, plus a small data folder |
 
@@ -113,7 +113,7 @@ If Windows SmartScreen warns about an unknown publisher, choose More info, then 
 | `NeverSleep-data\settings.json` | Your choices |
 | `NeverSleep-data\log.txt` | A short log, written only when something needs reporting |
 | `NeverSleep-data\stats.txt` | The app's own memory and CPU use, written on request from the tray menu |
-| `NeverSleep-data\webview\` | The window's browser cache, deleted when you quit |
+| `NeverSleep-data\webview\` | Only used by the backup window: its browser cache, deleted when you quit |
 | Registry `HKCU\...\Run` | One value, only while "Start with Windows" is on |
 
 Nothing is written to `C:`, AppData or Temp.
@@ -157,14 +157,14 @@ go test ./src/
 
 | Path | What it is |
 |---|---|
-| `src/` | All Go source, the interface (`ui.html`), the embedded icons and the unit tests |
+| `src/` | All Go source, the backup-window page (`ui.html`), the embedded icons and the unit tests |
 | `build/` | `build.sh` and the Windows resource files (icon, version, manifest) |
 | `docs/` | The README banner and screenshots |
 | `go.mod`, `go.sum` | Go module files |
 
 ## Built with
 
-Go, the Win32 API, and a WebView2 window (via [go-webview2](https://github.com/jchv/go-webview2)). The interface is plain HTML, CSS and JavaScript in one file. No fonts are bundled.
+Go and the Win32 API. The window is drawn natively with GDI+, with no browser engine inside. A backup window built on WebView2 (via [go-webview2](https://github.com/jchv/go-webview2)) is kept for the rare case where the native window cannot start. No fonts are bundled.
 
 ## License
 

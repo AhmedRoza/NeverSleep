@@ -66,6 +66,8 @@ func runUI(port, token string) {
 		return
 	}
 	data := webviewDir()
+	// Keep the WebView2 helper processes as small as possible (one renderer, no background network work).
+	os.Setenv("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "--renderer-process-limit=1 --disable-background-networking --disable-component-update --disable-sync --disable-breakpad --disable-extensions")
 	w := webview2.NewWithOptions(webview2.WebViewOptions{
 		DataPath:      data,
 		WindowOptions: webview2.WindowOptions{Title: "Never Sleep", IconId: 1, Width: 430, Height: 790, Center: true},

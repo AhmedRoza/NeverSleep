@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-const Version = "2027.0.0"
+const Version = "2027.1.0"
 
 // uninstallPassword only guards against an accidental click on the red button.
 const uninstallPassword = "123"

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 	"unsafe"
 
@@ -855,6 +856,10 @@ func signalRunningInstance() bool {
 	h, _, _ := pFindWindow.Call(uintptr(unsafe.Pointer(u16(trayCls))), 0)
 	if h == 0 {
 		return false
+	}
+	// let the running copy bring its window to the front (we were just started by a click)
+	if p, _, _ := syscall.NewLazyDLL("user32.dll").NewProc("AllowSetForegroundWindow").Call(0xFFFFFFFF); p == 0 {
+		logf("AllowSetForegroundWindow failed")
 	}
 	pPostMessage.Call(h, wmShowMain, 0, 0)
 	return true

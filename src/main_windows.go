@@ -32,7 +32,7 @@ func main() {
 	}()
 	logf("start v%s args=%v", Version, os.Args[1:])
 	if len(os.Args) >= 4 && os.Args[1] == "--ui" {
-		runUI(os.Args[2], os.Args[3])
+		runNativeUI(os.Args[2], os.Args[3])
 		return
 	}
 	if hasArg("--selftest") {

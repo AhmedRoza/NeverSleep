@@ -37,15 +37,14 @@ body{font-family:"Segoe UI",Tahoma,Arial,sans-serif;background:var(--glow);color
 .orb::after{content:"";position:absolute;inset:-26px;border-radius:50%;z-index:-1;background:radial-gradient(closest-side,color-mix(in srgb,var(--a) 22%,transparent),transparent);opacity:0;transition:opacity .4s}
 .orb svg{width:64px;height:64px;position:relative;transition:transform .35s cubic-bezier(.22,1,.36,1)}
 .orb.on{color:var(--ink);background:linear-gradient(150deg,color-mix(in srgb,var(--a) 82%,#fff),var(--a) 55%,var(--b));box-shadow:inset 0 2px 0 rgba(255,255,255,.35),inset 0 -12px 22px rgba(0,0,0,.18),0 10px 28px color-mix(in srgb,var(--a) 22%,transparent)}
-.orb.on::before{opacity:1;animation:spin 7s linear infinite}
-.orb.on::after{opacity:1;animation:breathe 3.4s ease-in-out infinite}
-.orb.on svg{transform:scale(1.06);animation:glowp 3.4s ease-in-out infinite}
-.orb:not(.on)::after{opacity:1;inset:-14px;background:none;border:2px solid var(--line);animation:idle 3.6s ease-out infinite}
+.orb.on::before{opacity:1}
+.orb.on::after{opacity:1}
+.orb.on svg{transform:scale(1.06)}
+.orb:not(.on)::after{opacity:1;inset:-14px;background:none;border:2px solid var(--line)}
 .orb.pop,.orb.on.pop{animation:pop .45s cubic-bezier(.22,1,.36,1)}
 @keyframes pop{0%{transform:scale(.9)}60%{transform:scale(1.07)}100%{transform:scale(1)}}
 @keyframes idle{0%{transform:scale(.94);opacity:.9}100%{transform:scale(1.14);opacity:0}}
 @keyframes glowp{50%{transform:scale(1.14)}}
-.orb.on{animation:float2 4.2s ease-in-out infinite}
 @keyframes float2{50%{transform:translateY(-3px)}}
 @keyframes breathe{50%{opacity:.5;transform:scale(1.07)}}
 .orbrow{position:relative}
@@ -131,7 +130,7 @@ input[type=time]:focus{outline:none;border-color:var(--a)}
 /* about */
 .about{text-align:center;padding-top:10px}
 .ph{width:150px;height:150px;margin:6px auto 14px;position:relative}
-.ph::before{content:"";position:absolute;inset:-6px;border-radius:50%;background:conic-gradient(var(--a),var(--b),var(--pink),var(--gold),var(--a));animation:spin 8s linear infinite}
+.ph::before{content:"";position:absolute;inset:-6px;border-radius:50%;background:conic-gradient(var(--a),var(--b),var(--pink),var(--gold),var(--a))}
 .ph::after{content:"";position:absolute;inset:-2px;border-radius:50%;background:var(--bg)}
 .themes{display:flex;gap:10px;margin:10px 0 4px}
 .tcard{flex:1;border:2px solid var(--line);background:var(--chip);border-radius:16px;padding:10px;cursor:pointer;font:inherit;color:var(--txt);transition:border-color .2s,transform .15s}
@@ -145,7 +144,7 @@ input[type=time]:focus{outline:none;border-color:var(--a)}
 .swc:hover{transform:scale(1.1)}.swc.sel{border-color:var(--txt)}
 .pick{position:relative;overflow:hidden;background:conic-gradient(#ff5c7a,#ffd166,#3ddc84,#00e5c8,#6aa8ff,#8a5cff,#ff5c7a)}
 .pick input{position:absolute;inset:-8px;opacity:0;cursor:pointer;width:60px;height:60px}
-.ph img{position:absolute;inset:3px;width:calc(100% - 6px);height:calc(100% - 6px);border-radius:50%;object-fit:cover;z-index:2;animation:float 5s ease-in-out infinite}
+.ph img{position:absolute;inset:3px;width:calc(100% - 6px);height:calc(100% - 6px);border-radius:50%;object-fit:cover;z-index:2}
 @keyframes spin{to{transform:rotate(360deg)}}
 @keyframes float{50%{transform:translateY(-3px) scale(1.02)}}
 .nm{font-size:20px;font-weight:800;background:linear-gradient(90deg,var(--gold),var(--pink));-webkit-background-clip:text;background-clip:text;color:transparent}
