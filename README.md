@@ -88,7 +88,7 @@
 
 There is nothing to install.
 
-1. Download `Never sleep.exe` from the [latest release](../../releases/latest).
+1. Download `NeverSleep.exe` from the [latest release](../../releases/latest).
 2. Put it in any folder you can write to, such as `D:\Tools\Never Sleep\`.
 3. Run it. A small sun appears by the clock.
 
@@ -109,7 +109,7 @@ If Windows SmartScreen warns about an unknown publisher, choose More info, then 
 
 | Path | What it is |
 |---|---|
-| `Never sleep.exe` | The whole app |
+| `NeverSleep.exe` | The whole app |
 | `NeverSleep-data\settings.json` | Your choices |
 | `NeverSleep-data\log.txt` | A short log, written only when something needs reporting |
 | `NeverSleep-data\stats.txt` | The app's own memory and CPU use, written on request from the tray menu |
