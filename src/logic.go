@@ -37,7 +37,8 @@ type Settings struct {
 	Hotkey    string `json:"hotkey"`    // global toggle shortcut like "Ctrl+Alt+N"; "" = off
 	WarnMin   int    `json:"warnMin"`   // minutes of warning before a countdown ends; 0 = off
 	WatchProc string `json:"watchProc"` // last program chosen for "awake until it closes"
-	Icon      string `json:"icon"`      // tray and window icon: a..f
+	Icon      string `json:"icon"`      // tray and window icon: i01..i20, or an old a..f
+	IconVer   int    `json:"iconVer"`   // 1 = the current icon set (see the migration below)
 
 	// 2028 round: the four design languages, the counter style, startup behaviour and the
 	// conditions that hold keep-awake on their own.
@@ -59,7 +60,7 @@ func DefaultSettings() Settings {
 		ShowElapsed: true, AutoUpdate: true, Theme: "amoled", Accent: "#00e5c8",
 		TimerMode: "duration", UntilTime: "05:00",
 		SmartSleep: false, SmartFrom: "23:00", SmartTo: "07:00",
-		HoverInfo: true, Hotkey: "Ctrl+Alt+N", WarnMin: 5, Icon: DefaultIcon,
+		HoverInfo: true, Hotkey: "Ctrl+Alt+N", WarnMin: 5, Icon: DefaultIcon, IconVer: 1,
 		Skin: "cupertino", Counter: "03", StartState: "last", MenuAction: "open",
 	}
 }
@@ -112,6 +113,19 @@ func LoadSettings(file string) Settings {
 	}
 	getS("watchProc", ValidProcName, &s.WatchProc)
 	getS("icon", ValidIcon, &s.Icon)
+	// The icon set changed once, so a settings file from before it gives way to the new
+	// default (the lightbulb) a single time. A letter he picks after that is kept.
+	iconVer := 0
+	if v, ok := raw["iconVer"]; ok {
+		var f float64
+		if json.Unmarshal(v, &f) == nil && f == float64(int(f)) && int(f) >= 1 {
+			iconVer = int(f)
+		}
+	}
+	if iconVer < 1 {
+		s.Icon = DefaultIcon
+	}
+	s.IconVer = 1
 	getS("skin", ValidSkin, &s.Skin)
 	getS("counter", ValidCounter, &s.Counter)
 	getS("startState", ValidStartState, &s.StartState)

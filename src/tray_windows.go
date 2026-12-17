@@ -571,7 +571,7 @@ func loadTrayIcons(letter string) {
 	if !ValidIcon(letter) {
 		letter = DefaultIcon
 	}
-	on, off := iconBytes(letter, true), iconBytes(letter, false)
+	on, off := iconBytesAt(letter, true, 32), iconBytesAt(letter, false, 32)
 	if len(on) == 0 || len(off) == 0 {
 		return
 	}

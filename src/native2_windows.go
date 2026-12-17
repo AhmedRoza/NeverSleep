@@ -975,29 +975,6 @@ func (a *nv_nativeApp) n2settings(s StateJSON, p nv_palette, lw, y0 float64) flo
 	y := y0 + 16
 	a.text("الإعدادات", m, y, cw, 30, 20, true, p.txt, 2, "Segoe UI")
 	y += 40
-	// icon picker
-	a.card(p, m, y, cw, 126)
-	a.text("أيقونة البرنامج", m+16, y+10, cw-32, 22, 14, true, p.txt, 2, "Segoe UI")
-	a.text("بتتغير فورًا جنب الساعة وفي النافذة", m+16, y+32, cw-32, 18, 11.5, false, p.mut, 2, "Segoe UI")
-	cell := (cw - 32) / 6
-	for i, l := range []string{"a", "b", "c", "d", "e", "f"} {
-		cx := m + cw - 16 - cell*float64(i+1)
-		bx := cx + (cell-46)/2
-		if s.Icon == l {
-			a.rrGrad(bx-2, y+60, 50, 50, 14, p.a, p.b, false)
-			a.rr(bx, y+62, 46, 46, 12, p.card1)
-		} else {
-			bg := p.line
-			if a.hover == "ic_"+l {
-				bg = nv_mixc(p.line, p.a, 0.4)
-			}
-			a.rr(bx, y+62, 46, 46, 12, bg)
-			a.rr(bx+1, y+63, 44, 44, 11, p.chip)
-		}
-		a.logo(l, bx+5, y+67, 36, false)
-		a.addHit(bx, y+62, 46, 46, "ic_"+l)
-	}
-	y += 136
 
 	// start with Windows: the switch, the delay, the state it starts in, the Start-menu command
 	delayChips := []struct {
@@ -1180,6 +1157,49 @@ func (a *nv_nativeApp) n2look(s StateJSON, p nv_palette, lw, y0 float64) float64
 	y := y0 + 16
 	a.text("المظهر", m, y, cw, 30, 20, true, p.txt, 2, "Segoe UI")
 	y += 40
+	// the icon: eighteen designs plus the six letters the app shipped before
+	legacyY := 56 + 76 + 3*56 + 12
+	iconH := float64(legacyY) + 74
+	a.card(p, m, y, cw, iconH)
+	a.text("أيقونة البرنامج", m+16, y+10, cw-32, 22, 14, true, p.txt, 2, "Segoe UI")
+	a.text("بتتغير فورًا في النافذة وجنب الساعة", m+16, y+32, cw-32, 18, 11, false, p.mut, 2, "Segoe UI")
+	pvY := y + 56
+	a.rr(m+16, pvY, cw-32, 64, 12, nv_withAlpha(p.txt, 0.05))
+	a.logo(s.Icon, m+30, pvY+8, 48, false)
+	a.text("شغال", m+30+56, pvY, 60, 64, 12.5, true, p.a, 0, "Segoe UI")
+	a.logo(s.Icon, m+cw-30-48, pvY+8, 48, true)
+	a.text("متوقف", m+cw-30-48-66, pvY, 60, 64, 12.5, false, p.mut, 2, "Segoe UI")
+	icell := (cw - 32) / 6
+	drawIcon := func(id string, cx, cy, size float64) {
+		sel := s.Icon == id
+		if sel {
+			a.rrGrad(cx-2, cy-2, size+4, size+4, 12, p.a, p.b, false)
+			a.rr(cx, cy, size, size, 10, p.card1)
+		} else {
+			bg := p.line
+			if a.hover == "ic_"+id {
+				bg = nv_mixc(p.line, p.a, 0.4)
+			}
+			a.rr(cx, cy, size, size, 10, bg)
+			a.rr(cx+1, cy+1, size-2, size-2, 9, p.chip)
+		}
+		a.logo(id, cx+4, cy+4, size-8, false)
+		a.addHit(cx, cy, size, size, "ic_"+id)
+	}
+	for i, id := range IconIDs {
+		col, row := i%6, i/6
+		cx := m + cw - 16 - icell*float64(col+1) + (icell-46)/2
+		cy := pvY + 76 + float64(row)*56
+		drawIcon(id, cx, cy, 46)
+	}
+	a.rr(m+16, y+float64(legacyY)-8, cw-32, 1, 0, p.line)
+	a.text("الأيقونات القديمة", m+16, y+float64(legacyY), cw-32, 18, 10.5, false, p.mut, 2, "Segoe UI")
+	for i, id := range LegacyIcons {
+		cx := m + cw - 16 - icell*float64(i+1) + (icell-46)/2
+		drawIcon(id, cx, y+float64(legacyY)+20, 46)
+	}
+	y += iconH + 10
+
 	a.card(p, m, y, cw, 176)
 	a.text("الوضع", m+16, y+10, cw-32, 22, 14, true, p.txt, 2, "Segoe UI")
 	tw := (cw - 42) / 2

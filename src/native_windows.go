@@ -947,14 +947,17 @@ func (a *nv_nativeApp) measure(s string, size float64, bold bool) float64 {
 	return float64(bb.W) / a.sc
 }
 
-func (a *nv_nativeApp) logo(letter string, x, y, size float64, gray bool) {
-	key := letter
-	if gray {
-		key += "-off"
+func (a *nv_nativeApp) logo(id string, x, y, size float64, gray bool) {
+	// the source copy is chosen by how big it will be drawn, so the picker's twenty-four
+	// tiles stay a few kilobytes instead of megabytes
+	src := 128
+	if size <= 52 {
+		src = 48
 	}
+	key := fmt.Sprintf("%s|%d|%v", id, src, gray)
 	li := a.logos[key]
 	if li == nil {
-		b := iconBytes(letter, !gray)
+		b := iconBytesAt(id, !gray, src)
 		if len(b) == 0 {
 			return
 		}

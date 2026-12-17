@@ -247,9 +247,8 @@ func setWindowIcon(hwnd uintptr) {
 	if !ValidIcon(sel) {
 		sel = DefaultIcon
 	}
-	b := iconBytes(sel, true)
-	big := loadPNGIcon(b, 48)
-	small := loadPNGIcon(b, 16)
+	big := loadPNGIcon(iconBytesAt(sel, true, 48), 48)
+	small := loadPNGIcon(iconBytesAt(sel, true, 16), 16)
 	pSendMessage.Call(hwnd, 0x80, 1, uintptr(big))   // WM_SETICON ICON_BIG
 	pSendMessage.Call(hwnd, 0x80, 0, uintptr(small)) // ICON_SMALL
 }

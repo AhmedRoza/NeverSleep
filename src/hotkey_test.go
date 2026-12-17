@@ -55,12 +55,25 @@ func TestSettingsNewFieldsRoundTrip(t *testing.T) {
 }
 
 func TestIconSetting(t *testing.T) {
-	if DefaultSettings().Icon != "a" {
-		t.Fatal("default icon must be a")
+	if DefaultSettings().Icon != "i06" {
+		t.Fatal("the default icon must be the lightbulb")
+	}
+	if len(IconIDs) != 18 || len(IconNamesAr) != 18 {
+		t.Fatalf("expected eighteen icons, got %d", len(IconIDs))
+	}
+	for _, bad := range []string{"i04", "i07", "i21", "i00", "i6", "i"} {
+		if ValidIcon(bad) {
+			t.Fatalf("%q is not part of the set", bad)
+		}
+	}
+	for _, ok := range []string{"i01", "i06", "i20"} {
+		if !ValidIcon(ok) || IconNameAr(ok) == "" {
+			t.Fatalf("%q should be a valid, named icon", ok)
+		}
 	}
 	for _, ok := range []string{"a", "d", "f"} {
-		if !ValidIcon(ok) {
-			t.Fatal(ok)
+		if !ValidIcon(ok) || !IsLegacyIcon(ok) {
+			t.Fatalf("%q is an old icon and must still work", ok)
 		}
 	}
 	for _, bad := range []string{"", "g", "A", "ab", "../a"} {
@@ -69,12 +82,22 @@ func TestIconSetting(t *testing.T) {
 		}
 	}
 	f := t.TempDir() + "/s.json"
+	// an old settings file (no iconVer) moves to the new default once
 	os.WriteFile(f, []byte(`{"icon":"d"}`), 0o600)
-	if LoadSettings(f).Icon != "d" {
-		t.Fatal("icon not loaded")
+	if got := LoadSettings(f).Icon; got != "i06" {
+		t.Fatalf("an old file should land on the new default, got %q", got)
 	}
-	os.WriteFile(f, []byte(`{"icon":"zz"}`), 0o600)
-	if LoadSettings(f).Icon != "a" {
-		t.Fatal("bad icon not rejected")
+	// once the file carries the marker, his own pick is kept, old set or new
+	os.WriteFile(f, []byte(`{"icon":"d","iconVer":1}`), 0o600)
+	if got := LoadSettings(f).Icon; got != "d" {
+		t.Fatalf("a chosen old icon must survive, got %q", got)
+	}
+	os.WriteFile(f, []byte(`{"icon":"i17","iconVer":1}`), 0o600)
+	if got := LoadSettings(f).Icon; got != "i17" {
+		t.Fatalf("a chosen new icon must load, got %q", got)
+	}
+	os.WriteFile(f, []byte(`{"icon":"zz","iconVer":1}`), 0o600)
+	if got := LoadSettings(f).Icon; got != "i06" {
+		t.Fatalf("a junk icon should fall back to the default, got %q", got)
 	}
 }
