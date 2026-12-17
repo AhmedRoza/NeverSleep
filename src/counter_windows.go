@@ -70,14 +70,16 @@ func (a *nv_nativeApp) sevenSegments(p nv_palette, v counterView, x, y, w float6
 			}
 			continue
 		}
-		a.segDigit(digits[di]-'0', cx, sy, dw, dh, p.a, nv_withAlpha(p.txt, 0.07))
+		a.segDigit(digits[di]-'0', cx, sy, dw, dh, p.a)
 		di++
 	}
 }
 
 // segDigit draws one seven-segment digit. Segments: a top, b top-right, c bottom-right,
-// d bottom, e bottom-left, f top-left, g middle.
-func (a *nv_nativeApp) segDigit(d byte, x, y, w, h float64, on, off uint32) {
+// d bottom, e bottom-left, f top-left, g middle. Only the lit segments are drawn: a faint
+// grid of unlit ones leaves grey blocks behind digits like 1 and 4, and the number has to
+// sit on the same surface as the rest of the counter.
+func (a *nv_nativeApp) segDigit(d byte, x, y, w, h float64, on uint32) {
 	masks := [10]byte{
 		0b0111111, 0b0000110, 0b1011011, 0b1001111, 0b1100110,
 		0b1101101, 0b1111101, 0b0000111, 0b1111111, 0b1101111,
@@ -89,10 +91,10 @@ func (a *nv_nativeApp) segDigit(d byte, x, y, w, h float64, on, off uint32) {
 	t := 3.4 // segment thickness
 	mid := y + h/2
 	seg := func(bit byte, rx, ry, rw, rh float64) {
-		c := off
-		if m&bit != 0 {
-			c = on
+		if m&bit == 0 {
+			return
 		}
+		c := on
 		if rw < rh {
 			a.rr(rx, ry, rw, rh, rw/2, c)
 		} else {
