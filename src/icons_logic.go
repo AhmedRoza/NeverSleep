@@ -20,21 +20,27 @@ var IconNamesAr = []string{
 	"موجات", "حرف N", "قفل", "حلقة", "دخان",
 }
 
-// BonusIconIDs is the eight 3D designs, a separate extra set shown under its own heading
-// beneath the eighteen. Same sizes and states, same picker.
-var BonusIconIDs = []string{"d01", "d02", "d03", "d04", "d06", "d07", "d08", "d09"}
+// BonusIconIDs is the eight 3D designs plus his neon crescent, a separate extra set shown
+// under its own heading beneath the eighteen. Same sizes and states, same picker.
+var BonusIconIDs = []string{"d01", "d02", "d03", "d04", "d06", "d07", "d08", "d09", "d11"}
 
 // BonusIconNamesAr is the short name of each 3D design, same order as BonusIconIDs.
 var BonusIconNamesAr = []string{
 	"قمر لامع", "سحابة طينية", "عين كريستال", "زرار نحاسي",
 	"Z نيون", "درع معدني", "حلقة جيلي", "لمبة سيراميك",
+	"هلال نيون",
 }
 
 // LegacyIcons are the six letters from the previous set: a sun, bolt, cup, power, no-Zz, bulb.
 var LegacyIcons = []string{"a", "b", "c", "d", "e", "f"}
 
-// DefaultIcon is the lightbulb, as he asked.
-const DefaultIcon = "i06"
+// DefaultIcon is his own artwork, the neon crescent: what a fresh install shows. The
+// lightbulb is still there in the eighteen, as an ordinary choice.
+const DefaultIcon = "d11"
+
+// IconVerCurrent is the settings marker for the icon defaults in force. 1 = the eighteen with
+// the lightbulb as default, 2 = his crescent as default.
+const IconVerCurrent = 2
 
 func IsLegacyIcon(s string) bool {
 	for _, l := range LegacyIcons {

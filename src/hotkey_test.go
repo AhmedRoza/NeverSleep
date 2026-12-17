@@ -55,8 +55,8 @@ func TestSettingsNewFieldsRoundTrip(t *testing.T) {
 }
 
 func TestIconSetting(t *testing.T) {
-	if DefaultSettings().Icon != "i06" {
-		t.Fatal("the default icon must be the lightbulb")
+	if DefaultSettings().Icon != "d11" {
+		t.Fatal("the default icon must be his crescent")
 	}
 	if len(IconIDs) != 18 || len(IconNamesAr) != 18 {
 		t.Fatalf("expected eighteen icons, got %d", len(IconIDs))
@@ -76,8 +76,11 @@ func TestIconSetting(t *testing.T) {
 			t.Fatalf("%q is an old icon and must still work", ok)
 		}
 	}
-	if len(BonusIconIDs) != 8 || len(BonusIconNamesAr) != 8 {
-		t.Fatalf("expected eight 3D extras, got %d", len(BonusIconIDs))
+	if len(BonusIconIDs) != 9 || len(BonusIconNamesAr) != 9 {
+		t.Fatalf("expected nine extras (eight 3D plus the crescent), got %d", len(BonusIconIDs))
+	}
+	if len(BonusIconIDs) > 0 && BonusIconIDs[len(BonusIconIDs)-1] != DefaultIcon {
+		t.Fatal("the crescent must be in the extra group")
 	}
 	for i, ok := range BonusIconIDs {
 		if !ValidIcon(ok) || IconNameAr(ok) == "" || IconNameAr(ok) != BonusIconNamesAr[i] {
@@ -97,7 +100,7 @@ func TestIconSetting(t *testing.T) {
 		}
 		seen[id] = true
 	}
-	for _, bad := range []string{"d05", "d10", "d00", "D01", "d1", ""} {
+	for _, bad := range []string{"d05", "d10", "d00", "D01", "d1", "d12", ""} {
 		if ValidIcon(bad) {
 			t.Fatalf("%q is not part of the 3D set", bad)
 		}
@@ -110,7 +113,7 @@ func TestIconSetting(t *testing.T) {
 	f := t.TempDir() + "/s.json"
 	// an old settings file (no iconVer) moves to the new default once
 	os.WriteFile(f, []byte(`{"icon":"d"}`), 0o600)
-	if got := LoadSettings(f).Icon; got != "i06" {
+	if got := LoadSettings(f).Icon; got != DefaultIcon {
 		t.Fatalf("an old file should land on the new default, got %q", got)
 	}
 	// once the file carries the marker, his own pick is kept, old set or new
@@ -123,7 +126,24 @@ func TestIconSetting(t *testing.T) {
 		t.Fatalf("a chosen new icon must load, got %q", got)
 	}
 	os.WriteFile(f, []byte(`{"icon":"zz","iconVer":1}`), 0o600)
-	if got := LoadSettings(f).Icon; got != "i06" {
+	if got := LoadSettings(f).Icon; got != DefaultIcon {
 		t.Fatalf("a junk icon should fall back to the default, got %q", got)
+	}
+	// the old default (the lightbulb) follows the default to the crescent
+	os.WriteFile(f, []byte(`{"icon":"i06","iconVer":1}`), 0o600)
+	if got := LoadSettings(f).Icon; got != "d11" {
+		t.Fatalf("the old default should move to the crescent, got %q", got)
+	}
+	// a design he actually picked is not touched
+	os.WriteFile(f, []byte(`{"icon":"i03","iconVer":1}`), 0o600)
+	if got := LoadSettings(f).Icon; got != "i03" {
+		t.Fatalf("a picked icon must survive, got %q", got)
+	}
+	os.WriteFile(f, []byte(`{"icon":"d11","iconVer":2}`), 0o600)
+	if got := LoadSettings(f).Icon; got != "d11" {
+		t.Fatalf("the crescent must load as itself, got %q", got)
+	}
+	if v := LoadSettings(f).IconVer; v != IconVerCurrent {
+		t.Fatalf("the marker should be %d, got %d", IconVerCurrent, v)
 	}
 }

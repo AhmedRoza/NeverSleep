@@ -38,7 +38,7 @@ type Settings struct {
 	WarnMin   int    `json:"warnMin"`   // minutes of warning before a countdown ends; 0 = off
 	WatchProc string `json:"watchProc"` // last program chosen for "awake until it closes"
 	Icon      string `json:"icon"`      // tray and window icon: i01..i20, or an old a..f
-	IconVer   int    `json:"iconVer"`   // 1 = the current icon set (see the migration below)
+	IconVer   int    `json:"iconVer"`   // 2 = his crescent is the default (see the migration below)
 
 	// 2028 round: the four design languages, the counter style, startup behaviour and the
 	// conditions that hold keep-awake on their own.
@@ -124,8 +124,12 @@ func LoadSettings(file string) Settings {
 	}
 	if iconVer < 1 {
 		s.Icon = DefaultIcon
+	} else if iconVer < 2 && s.Icon == "i06" {
+		// the lightbulb was the default of the first 2028 build, not a pick he made, so it
+		// follows the default to his crescent. Anything else he chose stays.
+		s.Icon = DefaultIcon
 	}
-	s.IconVer = 1
+	s.IconVer = IconVerCurrent
 	getS("skin", ValidSkin, &s.Skin)
 	getS("counter", ValidCounter, &s.Counter)
 	getS("startState", ValidStartState, &s.StartState)
