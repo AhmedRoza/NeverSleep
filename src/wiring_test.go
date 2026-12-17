@@ -102,3 +102,81 @@ func TestPickerDrawsOneTilePerIcon(t *testing.T) {
 		t.Errorf("the preview must draw the chosen icon once, found %d", strings.Count(ui, "a.logo(s.Icon,"))
 	}
 }
+
+// The checks below are about behaviour that only exists on Windows: the message handlers and
+// the icon swaps cannot be called from a Linux test, so the source is checked instead.
+
+func TestResumeAndDisplayChangeHandled(t *testing.T) {
+	tray := readSrc(t, "tray_windows.go")
+	for _, want := range []string{"case wmPowerBroadcast:", "case wmDisplayChange:", "func onResume()", "func onDisplayChange()"} {
+		if !strings.Contains(tray, want) {
+			t.Errorf("the tray window no longer handles %q", want)
+		}
+	}
+	// both must put the power requests back and the shortcut too
+	start := strings.Index(tray, "func onResume()")
+	end := strings.Index(tray[start:], "\n}")
+	body := tray[start : start+end]
+	for _, want := range []string{"reapplyPower()", "trayRehotkey()", "trayRefresh()"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("onResume does not call %s", want)
+		}
+	}
+	if !strings.Contains(tray[strings.Index(tray, "func onDisplayChange()"):], "reapplyPower()") {
+		t.Error("onDisplayChange does not re-apply the display request")
+	}
+}
+
+func TestWindowIconFollowsEveryState(t *testing.T) {
+	eng := readSrc(t, "engine_windows.go")
+	icons := readSrc(t, "icons_windows.go")
+	if !strings.Contains(eng, "if iconChanged {") || !strings.Contains(eng, "applyWindowIconState(icon, iconAwake)") {
+		t.Error("a state change no longer updates the window and taskbar icon")
+	}
+	if !strings.Contains(eng, "applyWindowIconState(e.Snapshot().Icon, e.isAwake())") {
+		t.Error("the hotkey toggle no longer updates the window icon")
+	}
+	if !strings.Contains(eng, "applyWindowIconState(v, e.isAwake())") {
+		t.Error("picking an icon no longer re-states the window icon in the current state")
+	}
+	if !strings.Contains(icons, "func applyWindowIconState(id string, awake bool)") {
+		t.Error("applyWindowIconState is missing")
+	}
+	for _, f := range []string{"engine_windows.go", "icons_windows.go", "ui_windows.go", "native_windows.go"} {
+		if strings.Contains(readSrc(t, f), "applyWindowIcon(") {
+			t.Errorf("%s still calls the old one-state applyWindowIcon", f)
+		}
+	}
+}
+
+func TestHotkeyRefusalIsReported(t *testing.T) {
+	tray := readSrc(t, "tray_windows.go")
+	if !strings.Contains(tray, "takeHotkeyChange()") {
+		t.Error("a refused shortcut is not reported to him")
+	}
+	if !strings.Contains(tray, "رفض الاختصار") {
+		t.Error("the refusal message is missing")
+	}
+	if !strings.Contains(readSrc(t, "engine_windows.go"), "hkUserChanged = true") {
+		t.Error("the engine does not record that he chose a new shortcut")
+	}
+}
+
+func TestSettingsRecoveryIsReported(t *testing.T) {
+	if !strings.Contains(readSrc(t, "tray_windows.go"), "settingsRecovered") {
+		t.Error("a broken settings file is not mentioned to him")
+	}
+	if !strings.Contains(readSrc(t, "logic.go"), `file + ".bad"`) {
+		t.Error("the broken settings file is not kept")
+	}
+}
+
+func TestReadmeTellsTheTruthAboutAppData(t *testing.T) {
+	readme := readSrc(t, "../README.md")
+	if strings.Contains(readme, "Nothing is written to `C:`, AppData") {
+		t.Fatal("the README still claims nothing goes to AppData, but the start-menu shortcut does")
+	}
+	if !strings.Contains(readme, `%APPDATA%\Microsoft\Windows\Start Menu`) {
+		t.Fatal("the README must list the start-menu shortcut it writes")
+	}
+}

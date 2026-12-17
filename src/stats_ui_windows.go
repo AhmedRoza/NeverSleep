@@ -41,13 +41,10 @@ func (a *nv_nativeApp) n2stats(s StateJSON, p nv_palette, lw, y0 float64) float6
 	st, okStats, busy, at := a.x.stats, a.x.statsOK, a.x.statsBusy, a.x.statsAt
 	a.mu.Unlock()
 
-	nowUnix := time.Now().Unix()
-	curRun := int64(0)
-	if s.AwakeSince > 0 {
-		curRun = nowUnix - s.AwakeSince
-		if curRun < 0 {
-			curRun = 0
-		}
+	// the current run as accounted: it leaves out any stretch the PC spent asleep
+	curRun := s.AwakeSecs
+	if curRun < 0 {
+		curRun = 0
 	}
 	total := s.TotalAwake + curRun
 	today := s.TodaySecs + curRun

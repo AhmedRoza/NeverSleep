@@ -59,14 +59,16 @@ func iconDataURIs() map[string]string {
 	return m
 }
 
-// applyWindowIcon sets the title-bar/taskbar icon of the open window (posted, never blocks).
-func applyWindowIcon(id string) {
+// applyWindowIconState sets the title-bar/taskbar icon of the open window to the state the app
+// is in right now: his chosen icon in colour while it is keeping the PC awake, the grey one
+// while it is not. Posted to the window, so it never blocks.
+func applyWindowIconState(id string, awake bool) {
 	h := windowHwnd.Load()
 	if h == 0 {
 		return
 	}
-	big := loadPNGIcon(iconBytesAt(id, true, 48), 48)
-	small := loadPNGIcon(iconBytesAt(id, true, 16), 16)
+	big := loadPNGIcon(iconBytesAt(id, awake, 48), 48)
+	small := loadPNGIcon(iconBytesAt(id, awake, 16), 16)
 	pPostMessage.Call(h, 0x80, 1, uintptr(big))
 	pPostMessage.Call(h, 0x80, 0, uintptr(small))
 }

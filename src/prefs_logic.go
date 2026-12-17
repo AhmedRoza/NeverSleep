@@ -149,6 +149,40 @@ func (u *UsageStats) AddRun(seconds int64, day string) {
 	u.trim()
 }
 
+// addSeconds folds time into one day without touching the run counters: a long run is
+// accounted tick by tick, so it must not count as a new run every few minutes.
+func (u *UsageStats) addSeconds(secs int64, day string) {
+	if secs <= 0 {
+		return
+	}
+	if u.Days == nil {
+		u.Days = map[string]int64{}
+	}
+	if day == "" {
+		day = time.Now().Format("2006-01-02")
+	}
+	u.TotalAwake += secs
+	u.Days[day] += secs
+	if u.FirstDay == "" || day < u.FirstDay {
+		u.FirstDay = day
+	}
+	if day > u.LastDay {
+		u.LastDay = day
+	}
+	u.trim()
+}
+
+// CountRun records one finished run for the counters the statistics page shows.
+func (u *UsageStats) CountRun(secs int64) {
+	if secs <= 0 {
+		return
+	}
+	u.Runs++
+	if secs > u.Longest {
+		u.Longest = secs
+	}
+}
+
 // trim keeps the history small: it is a portable app, its data file should stay tiny.
 func (u *UsageStats) trim() {
 	if len(u.Days) <= usageKeepDays {

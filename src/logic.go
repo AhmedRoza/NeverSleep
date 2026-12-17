@@ -69,14 +69,26 @@ func ValidDuration(m int) bool { return m >= 0 && m <= MaxDurationMin }
 
 // LoadSettings starts from defaults and applies only valid values from the file.
 func LoadSettings(file string) Settings {
+	s, _ := LoadSettingsReport(file)
+	return s
+}
+
+// LoadSettingsReport is LoadSettings plus one fact the app tells him about: the file was there
+// but could not be read, so it has been moved aside as settings.json.bad and the defaults are
+// in force. Nothing is deleted and nothing fails silently.
+func LoadSettingsReport(file string) (Settings, bool) {
 	s := DefaultSettings()
 	b, err := os.ReadFile(file)
 	if err != nil {
-		return s
+		return s, false
 	}
 	var raw map[string]json.RawMessage
 	if json.Unmarshal(b, &raw) != nil {
-		return s
+		if bad := file + ".bad"; os.Rename(file, bad) != nil {
+			// rename can fail if the file is locked: a copy is better than losing it
+			_ = os.WriteFile(bad, b, 0o644)
+		}
+		return s, true
 	}
 	getB := func(k string, dst *bool) {
 		if v, ok := raw[k]; ok {
@@ -157,7 +169,7 @@ func LoadSettings(file string) Settings {
 			s.DurationMinutes = int(f)
 		}
 	}
-	return s
+	return s, false
 }
 
 func SaveSettings(file string, s Settings) error {

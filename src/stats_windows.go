@@ -230,11 +230,10 @@ func (e *Engine) StatsSnapshot() StatsJSON {
 	out.Longest = e.usage.Longest
 	out.FirstDay = e.usage.FirstDay
 	out.LastDay = e.usage.LastDay
-	out.TodaySecs = e.usage.Day(TodayKey(now))
 	out.Awake = e.awakeLocked()
-	if !e.awakeFrom.IsZero() {
-		out.CurrentRun = int64(now.Sub(e.awakeFrom).Seconds())
-	}
+	out.CurrentRun = e.awakeCur
+	out.TodaySecs = e.usage.Day(TodayKey(now))
+	// TotalAwake and TodaySecs are the finished history; the section adds CurrentRun to them
 	for _, d := range e.usage.LastDays(14, now) {
 		out.Days = append(out.Days, dayBar{Day: d.Day, Label: d.Label, Secs: d.Secs})
 	}

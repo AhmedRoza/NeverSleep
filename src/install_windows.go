@@ -45,7 +45,7 @@ func setRunKey(on bool) {
 		return
 	}
 	self, _ := os.Executable()
-	want := `"` + self + `" --background --boot`
+	want := runCommand(self)
 	if cur, _, err := k.GetStringValue("NeverSleep"); err == nil && cur == want {
 		return // already points at this exe: nothing to write
 	} else if err == nil {
@@ -54,6 +54,21 @@ func setRunKey(on bool) {
 	if err := k.SetStringValue("NeverSleep", want); err != nil {
 		logf("run key write failed: %v", err)
 	}
+}
+
+// runKeyPointsAt reports whether the entry already starts this exact exe, so a normal launch
+// writes nothing to the registry.
+func runKeyPointsAt(self string) bool {
+	k, err := registry.OpenKey(registry.CURRENT_USER, runKey, registry.QUERY_VALUE)
+	if err != nil {
+		return false
+	}
+	defer k.Close()
+	cur, _, err := k.GetStringValue("NeverSleep")
+	if err != nil {
+		return false
+	}
+	return strings.EqualFold(strings.TrimSpace(cur), runCommand(self))
 }
 
 func runKeyOn() bool {

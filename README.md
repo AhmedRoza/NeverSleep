@@ -115,8 +115,9 @@ If Windows SmartScreen warns about an unknown publisher, choose More info, then 
 | `NeverSleep-data\stats.txt` | The app's own memory and CPU use, written on request from the tray menu |
 | `NeverSleep-data\webview\` | Only used by the backup window: its browser cache, deleted when you quit |
 | Registry `HKCU\...\Run` | One value, only while "Start with Windows" is on |
+| `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Never Sleep.lnk` | The start-menu command, only while that switch is on |
 
-Nothing is written to `C:`, AppData or Temp.
+Nothing is written to `C:\`, ProgramData or Temp. Outside its own folder the app touches only the two opt-in items above, the Run value and the start-menu shortcut, and each is removed again when its switch goes off.
 
 ## Light on the machine
 

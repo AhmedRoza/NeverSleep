@@ -20,6 +20,24 @@ func hasArg(a string) bool {
 	return false
 }
 
+// repairRunValue points the start-with-Windows entry at this exe when the user has that on.
+// It runs before the single-instance check, so moving or renaming the exe and starting it once
+// is enough to fix the entry even while an older copy is still running.
+func repairRunValue() {
+	if !LoadSettings(settingsPath()).AutoStart {
+		return
+	}
+	self, err := os.Executable()
+	if err != nil {
+		return
+	}
+	if runKeyPointsAt(self) {
+		return
+	}
+	logf("start-with-Windows entry points elsewhere; pointing it at %s", self)
+	setRunKey(true)
+}
+
 func main() {
 	defer func() {
 		if r := recover(); r != nil {

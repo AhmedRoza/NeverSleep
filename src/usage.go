@@ -42,6 +42,38 @@ func SaveUsage(file string, u UsageStats) error {
 	return os.Rename(tmp, file)
 }
 
+// MaxTickGap is the longest stretch between two ticks that still counts as awake time. The
+// loop wakes at least every ten minutes, so anything longer means the machine was asleep or
+// the process was frozen, and that stretch is not awake time.
+const MaxTickGap = 12 * time.Minute
+
+// capGap trims a measured gap to what can honestly be counted as awake time.
+func capGap(gap time.Duration) time.Duration {
+	switch {
+	case gap <= 0:
+		return 0
+	case gap > MaxTickGap:
+		return MaxTickGap
+	}
+	return gap
+}
+
+// AddSpan adds a stretch of awake time, splitting it at local midnight, so a run that crosses
+// the day boundary lands on both days instead of all on the day it started.
+func AddSpan(u *UsageStats, from, to time.Time) {
+	for from.Before(to) {
+		midnight := time.Date(from.Year(), from.Month(), from.Day(), 0, 0, 0, 0, from.Location()).AddDate(0, 0, 1)
+		end := to
+		if midnight.Before(to) {
+			end = midnight
+		}
+		if secs := int64(end.Sub(from) / time.Second); secs > 0 {
+			u.addSeconds(secs, TodayKey(from))
+		}
+		from = end
+	}
+}
+
 // UsageText formats a span of seconds the way the statistics section shows it.
 func UsageText(secs int64) string {
 	if secs < 0 {

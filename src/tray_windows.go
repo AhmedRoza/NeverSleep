@@ -71,6 +71,8 @@ const (
 	wmTimerMsg       = 0x0113
 	wmPaint          = 0x000F
 	wmDeviceChange   = 0x0219
+	wmPowerBroadcast = 0x0218
+	wmDisplayChange  = 0x007E
 	wmClose          = 0x0010
 	wmLButtonDown    = 0x0201
 	wmLButtonUp      = 0x0202
@@ -232,9 +234,38 @@ func registerHotkeyNow() {
 	}
 	if r, _, e := pRegisterHotKey.Call(uintptr(trayHwnd), 1, uintptr(mods|0x4000), uintptr(vk)); r == 0 { // 0x4000 = no auto-repeat
 		logf("global shortcut %s was refused by Windows: %v", hk, e)
+		if eng.takeHotkeyChange() {
+			// he just chose it: say so now instead of waiting for him to open the settings page
+			trayBalloon("Never Sleep", "ويندوز رفض الاختصار ده، غالبًا برنامج تاني واخده. جرّب اختصار تاني من الإعدادات.")
+		}
 		return
 	}
 	hotkeyRegistered.Store(true)
+}
+
+// onResume puts everything back after the machine wakes up: the power requests, the global
+// shortcut, the battery and device readings, the tray and window icons.
+func onResume() {
+	if eng == nil {
+		return
+	}
+	logf("resumed from sleep: re-applying power requests and the shortcut")
+	eng.reapplyPower()
+	trayRehotkey()
+	invalidateDevices()
+	eng.poke()
+	trayRefresh()
+	applyWindowIconState(eng.Snapshot().Icon, eng.isAwake())
+}
+
+// onDisplayChange re-asserts the display request after a monitor change.
+func onDisplayChange() {
+	if eng == nil {
+		return
+	}
+	logf("display changed: re-applying the display request")
+	eng.reapplyPower()
+	trayRefresh()
 }
 
 // trayRehotkey asks the tray thread to apply the shortcut from the settings.
@@ -810,6 +841,17 @@ func trayProc(hwnd, m, wp, lp uintptr) (ret uintptr) {
 	case wmDeviceChange:
 		invalidateDevices()
 		return 0
+	case wmPowerBroadcast:
+		// PBT_APMRESUMEAUTOMATIC (0x12) and PBT_APMRESUMESUSPEND (0x07): Windows can drop the
+		// power requests and the global shortcut while the machine sleeps, so set them again.
+		if wp == 0x12 || wp == 0x07 {
+			onResume()
+		}
+		return 1
+	case wmDisplayChange:
+		// a monitor was added, removed or changed mode: hold the display request again
+		onDisplayChange()
+		return 0
 	}
 	if taskbarMsg != 0 && uint32(m) == taskbarMsg { // Explorer restarted: re-add the icon
 		logf("TaskbarCreated: re-adding the tray icon")
@@ -846,6 +888,10 @@ func runTray() {
 	}
 	trayAdd()
 	registerHotkeyNow()
+	if eng != nil && eng.settingsRecovered {
+		// one clear line instead of a silent reset: his old file is still beside the exe
+		trayBalloon("Never Sleep", "ملف الإعدادات كان بايظ، فرجعت للإعدادات الافتراضية وحفظت النسخة القديمة في settings.json.bad جنب البرنامج.")
+	}
 	if showUIOnStart {
 		pPostMessage.Call(uintptr(trayHwnd), wmShowMain, 0, 0)
 	}

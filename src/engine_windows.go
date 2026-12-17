@@ -49,7 +49,7 @@ type Engine struct {
 	updateMsg   string
 	smartIn     bool // inside the smart-sleep window right now
 	smartPaused bool // smart sleep turned keep-awake off; cleared by the next manual start
-	powerCh     chan [2]bool
+	powerCh     chan powerWant
 	wake        chan struct{}
 	token       string
 	port        int
@@ -59,16 +59,23 @@ type Engine struct {
 
 	// 2028 round: the program condition that holds keep-awake on its own, and the history.
 	autoProg  string    // the chosen program is running right now
-	awakeFrom time.Time // when keep-awake last became effective (for the statistics)
+	awakeFrom time.Time // when keep-awake last became effective
+	awakeCur  int64     // seconds of the current run, already counted in the history
+	lastTick  time.Time // when the awake-time bookkeeping last moved forward
+	lastAwake bool      // what the tray and window icons are showing right now
 	usage     UsageStats
 	usageSave time.Time
 	wantPage  string // page the window should switch to ("stats" from the tray menu)
+
+	settingsRecovered bool // the settings file was unreadable and has been set aside
+	hkUserChanged     bool // he just chose a shortcut and Windows has not accepted it yet
 }
 
 var eng *Engine
 
 func newEngine() *Engine {
-	e := &Engine{s: LoadSettings(settingsPath()), powerCh: make(chan [2]bool, 4), wake: make(chan struct{}, 1)}
+	st, recovered := LoadSettingsReport(settingsPath())
+	e := &Engine{s: st, settingsRecovered: recovered, powerCh: make(chan powerWant, 4), wake: make(chan struct{}, 1)}
 	e.smartIn = e.s.SmartSleep && InWindow(time.Now(), e.s.SmartFrom, e.s.SmartTo)
 	e.usage = LoadUsage(usagePath())
 	// Startup state: on, off, or whatever it was when the app last ran.
@@ -84,6 +91,10 @@ func newEngine() *Engine {
 		// launch would mean starting PowerShell at every login for nothing.
 		safeGo("startmenu", e.applyStartMenu)
 	}
+	if recovered {
+		logf("settings file was unreadable: defaults in force, the old copy is settings.json.bad")
+	}
+	e.lastAwake = e.awakeLocked()
 	safeGo("powerWorker", e.powerWorker)
 	safeGo("loop", e.loop)
 	return e
@@ -126,14 +137,22 @@ func newPowerCtl() *powerCtl {
 	return c
 }
 
-func (c *powerCtl) set(sys, dsp bool) {
+// powerWant is one instruction for the power thread. force re-asserts a request that is
+// already held: after a resume from sleep or a monitor change the request has to be set again
+// even though the app's own state did not change.
+type powerWant struct{ sys, dsp, force bool }
+
+func (c *powerCtl) set(sys, dsp, force bool) {
 	if !c.haveReq {
 		return
 	}
 	do := func(kind uintptr, want, have bool) {
-		if want && !have {
+		if !force && want == have {
+			return
+		}
+		if want {
 			procPowerSet.Call(uintptr(c.h), kind)
-		} else if !want && have {
+		} else {
 			procPowerClear.Call(uintptr(c.h), kind)
 		}
 	}
@@ -143,7 +162,7 @@ func (c *powerCtl) set(sys, dsp bool) {
 }
 
 func (c *powerCtl) close() {
-	c.set(false, false)
+	c.set(false, false, false)
 	if c.haveReq {
 		windows.CloseHandle(c.h)
 		c.haveReq = false
@@ -156,8 +175,8 @@ func powerSelfTest() bool {
 	if !c.haveReq {
 		return false
 	}
-	c.set(true, false)
-	c.set(false, false)
+	c.set(true, false, false)
+	c.set(false, false, false)
 	c.close()
 	return true
 }
@@ -167,14 +186,14 @@ func (e *Engine) powerWorker() {
 	ctl := newPowerCtl()
 	for w := range e.powerCh {
 		if ctl.haveReq {
-			ctl.set(w[0], w[1])
+			ctl.set(w.sys, w.dsp, w.force)
 			continue
 		}
 		flags := uintptr(esContinuous)
-		if w[0] {
+		if w.sys {
 			flags |= esSystemRequired
 		}
-		if w[1] {
+		if w.dsp {
 			flags |= esDisplayRequire
 		}
 		procSetThreadExec.Call(flags)
@@ -182,17 +201,44 @@ func (e *Engine) powerWorker() {
 	ctl.close()
 }
 
-func (e *Engine) applyPowerLocked() {
+func (e *Engine) applyPowerLocked() { e.sendPower(false) }
+
+// isAwake reports whether the app is keeping the PC awake right now.
+func (e *Engine) isAwake() bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.awakeLocked()
+}
+
+// takeHotkeyChange reports, once, that he just chose a shortcut that Windows has not accepted.
+func (e *Engine) takeHotkeyChange() bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	v := e.hkUserChanged
+	e.hkUserChanged = false
+	return v
+}
+
+// reapplyPower sets the requests again even when the app's own state did not change: Windows
+// can drop them across a resume from sleep or a monitor change.
+func (e *Engine) reapplyPower() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.sendPower(true)
+}
+
+func (e *Engine) sendPower(force bool) {
 	sys, disp := Wanted(e.awakeLocked(), e.s, !readBattery().OnAC)
+	w := powerWant{sys: sys, dsp: disp, force: force}
 	select {
-	case e.powerCh <- [2]bool{sys, disp}:
+	case e.powerCh <- w:
 	default:
 		select {
 		case <-e.powerCh:
 		default:
 		}
 		select {
-		case e.powerCh <- [2]bool{sys, disp}:
+		case e.powerCh <- w:
 		default:
 		}
 	}
@@ -309,14 +355,20 @@ func (e *Engine) tick() {
 	awake := e.awakeLocked()
 	if awake && e.awakeFrom.IsZero() {
 		e.awakeFrom = now
+		e.awakeCur = 0
+		e.lastTick = now
 	}
+	e.accountLocked(now, awake)
 	if !awake && !e.awakeFrom.IsZero() {
-		e.usage.AddRun(int64(now.Sub(e.awakeFrom).Seconds()), e.awakeFrom.Format("2006-01-02"))
+		e.usage.CountRun(e.awakeCur)
+		e.awakeCur = 0
 		e.awakeFrom = time.Time{}
 		e.saveUsageLocked(now)
 	} else if awake && now.Sub(e.usageSave) > 10*time.Minute {
 		e.saveUsageLocked(now) // a long run is flushed as it goes, so a crash loses minutes
 	}
+	iconChanged, icon, iconAwake := awake != e.lastAwake, e.s.Icon, awake
+	e.lastAwake = awake
 	warn := false
 	if e.active && !e.endsAt.IsZero() && e.s.WarnMin > 0 && !e.warned {
 		lead := time.Duration(e.s.WarnMin) * time.Minute
@@ -328,9 +380,32 @@ func (e *Engine) tick() {
 	left := time.Until(e.endsAt)
 	e.applyPowerLocked()
 	e.mu.Unlock()
+	if iconChanged {
+		// the title bar and the taskbar follow the same two states as the tray
+		applyWindowIconState(icon, iconAwake)
+		trayRefresh()
+	}
 	if warn {
 		trayBalloon("Never Sleep", "هيقفل منع السكون بعد "+HumanSpanShort(left)+". افتح البرنامج واضغط +1 ساعة لو عايز تكمّل.")
 	}
+}
+
+// accountLocked moves the awake-time bookkeeping forward by one tick: the stretch since the
+// last tick goes to the day it happened in, split at midnight, and a gap too long to be a
+// tick is trimmed so a sleep or a frozen process cannot invent awake time.
+func (e *Engine) accountLocked(now time.Time, awake bool) {
+	if e.lastTick.IsZero() {
+		e.lastTick = now
+		return
+	}
+	if awake {
+		gap := capGap(now.Sub(e.lastTick))
+		if gap > 0 {
+			AddSpan(&e.usage, e.lastTick, e.lastTick.Add(gap))
+			e.awakeCur += int64(gap / time.Second)
+		}
+	}
+	e.lastTick = now
 }
 
 func (e *Engine) poke() {
@@ -390,6 +465,7 @@ func (e *Engine) Toggle() {
 		e.applyPowerLocked()
 	}()
 	trayRefresh() // runs in the background: Explorer can be slow, the window must not wait for it
+	applyWindowIconState(e.Snapshot().Icon, e.isAwake())
 }
 
 func (e *Engine) SetDuration(m int) {
@@ -498,6 +574,7 @@ func (e *Engine) SetPref(k, v string) {
 	case k == "timerMode" && ValidTimerMode(v):
 		e.s.TimerMode = v
 	case k == "hotkey" && (v == "" || func() bool { _, ok := NormHotkey(v); return ok }()):
+		e.hkUserChanged = true
 		if v != "" {
 			v, _ = NormHotkey(v)
 		}
@@ -505,7 +582,7 @@ func (e *Engine) SetPref(k, v string) {
 		defer trayRehotkey()
 	case k == "icon" && ValidIcon(v):
 		e.s.Icon = v
-		defer func() { applyWindowIcon(v); trayRefresh() }()
+		defer func() { applyWindowIconState(v, e.isAwake()); trayRefresh() }()
 	case k == "warnMin":
 		if n, err := strconv.Atoi(v); err == nil && ValidWarn(n) {
 			e.s.WarnMin = n
@@ -652,6 +729,7 @@ type StateJSON struct {
 	MenuAction  string `json:"menuAction"`
 	AutoProg    string `json:"autoProg"`
 	AwakeSince  int64  `json:"awakeSince"`
+	AwakeSecs   int64  `json:"awakeSecs"` // the current run, without the time the PC was asleep
 	TotalAwake  int64  `json:"totalAwake"`
 	Runs        int    `json:"runs"`
 	Longest     int64  `json:"longest"`
@@ -680,6 +758,7 @@ func (e *Engine) Snapshot() StateJSON {
 		TodaySecs: e.usage.Day(TodayKey(time.Now())), WantPage: e.wantPage}
 	if !e.awakeFrom.IsZero() {
 		st.AwakeSince = e.awakeFrom.Unix()
+		st.AwakeSecs = e.awakeCur
 	}
 	if e.active {
 		st.StartedAt = e.startedAt.Unix()
@@ -700,25 +779,24 @@ func (e *Engine) setMsg(m string) {
 // Quit releases every power request so Windows sleeps normally again, then exits.
 func (e *Engine) Quit() {
 	e.mu.Lock()
+	if !e.awakeFrom.IsZero() {
+		e.accountLocked(time.Now(), true) // the stretch since the last tick still counts
+		e.usage.CountRun(e.awakeCur)
+		e.awakeCur = 0
+		e.awakeFrom = time.Time{}
+	}
 	e.active = false
-	e.mu.Unlock()
-	e.mu.Lock()
+	e.autoProg = ""
+	e.saveUsageLocked(time.Now())
 	if e.uiCmd != nil && e.uiCmd.Process != nil {
 		_ = e.uiCmd.Process.Kill() // never leave an orphan window talking to a dead control channel
 	}
 	e.mu.Unlock()
-	e.applyPowerLocked() // note: active is already false, so the worker clears every request
+	e.applyPowerLocked() // active is already false, so the worker clears every request
 	select {
-	case e.powerCh <- [2]bool{false, false}:
+	case e.powerCh <- powerWant{force: true}: // and once more with force, in case a tick raced us
 	default:
 	}
-	e.mu.Lock()
-	if !e.awakeFrom.IsZero() {
-		e.usage.AddRun(int64(time.Since(e.awakeFrom).Seconds()), TodayKey(e.awakeFrom))
-		e.awakeFrom = time.Time{}
-	}
-	e.saveUsageLocked(time.Now())
-	e.mu.Unlock()
 	time.Sleep(300 * time.Millisecond)
 	tipShow(false)
 	trayRemove()
