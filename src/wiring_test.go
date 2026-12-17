@@ -74,6 +74,13 @@ func TestFlagWhitelist(t *testing.T) {
 			t.Errorf("the UI toggles flag %q which the engine will reject", q[1])
 		}
 	}
+	// the switches drawn by the current UI
+	for _, q := range regexp.MustCompile(`swRow\(p, "([a-zA-Z0-9_]+)"`).FindAllStringSubmatch(readSrc(t, "native2_windows.go"), -1) {
+		n++
+		if !allowed[q[1]] {
+			t.Errorf("the drawn UI has a switch for %q which the engine will reject", q[1])
+		}
+	}
 	if n == 0 || len(allowed) == 0 {
 		t.Fatal("the flag scan found nothing; it needs fixing")
 	}

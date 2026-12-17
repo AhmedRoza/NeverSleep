@@ -1079,12 +1079,13 @@ func (a *nv_nativeApp) n2settings(s StateJSON, p nv_palette, lw, y0 float64) flo
 		y += 40
 	}
 
-	// the automatic program condition, and the screen/PC split
+	// the automatic program condition, then the two power dimensions on their own: the
+	// screen may sleep while the PC stays awake, or the screen stays on while the PC may sleep
 	next := y + 68
 	if s.WatchAlways {
 		next += 36
 	}
-	ch := next + 64 - y
+	ch := next + 126 - y
 	a.card(p, m, y, cw, ch)
 	a.swRow(p, "watchAlways", "ابقى صاحي طول ما برنامج شغال", "طول ما البرنامج ده مفتوح، منع السكون شغال", m, y+4, cw)
 	a.rr(m+16, y+62, cw-32, 1, 0, p.line)
@@ -1095,7 +1096,9 @@ func (a *nv_nativeApp) n2settings(s StateJSON, p nv_palette, lw, y0 float64) flo
 		}
 		a.chipSized(p, "dlg_watch", prog, m+cw-16-(a.measure(prog, 12, false)+24), y+70, a.measure(prog, 12, false)+24, 28, false)
 	}
-	a.swRow(p, "allowSysSleep", "سيب الجهاز ينام والشاشة صاحية", "الشاشة تفضل شغالة، والجهاز مسموح له ينام", m, next+2, cw)
+	a.swRow(p, "keepScreen", "الشاشة تفضل صاحية", "منع السكون يشمل الشاشة كمان، مش الجهاز بس", m, next+2, cw)
+	a.rr(m+16, next+60, cw-32, 1, 0, p.line)
+	a.swRow(p, "allowSysSleep", "سيب الجهاز ينام والشاشة صاحية", "الشاشة تفضل شغالة، والجهاز مسموح له ينام", m, next+64, cw)
 	y += ch + 10
 
 	// hotkey + warning
