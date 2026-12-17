@@ -597,7 +597,7 @@ func (a *nv_nativeApp) onState() {
 	a.setTarget("orb", b(s.Active), 380*time.Millisecond, first)
 	for k, v := range map[string]bool{"keepScreen": s.KeepScreen, "showElapsed": s.ShowElapsed, "acOnly": s.AcOnly, "autoStart": s.AutoStart,
 		"smartSleep": s.SmartSleep, "hoverInfo": s.HoverInfo, "autoUpdate": s.AutoUpdate,
-		"allowSysSleep": s.AllowSysSle, "downloadWatch": s.Download, "watchAlways": s.WatchAlways,
+		"allowSysSleep": s.AllowSysSle, "watchAlways": s.WatchAlways,
 		"startMenu": s.StartMenu} {
 		a.setTarget("sw_"+k, b(v), d, first)
 	}
@@ -629,8 +629,6 @@ func (a *nv_nativeApp) click(id string) {
 			a.S.AutoUpdate = !cur
 		case "allowSysSleep":
 			a.S.AllowSysSle = !cur
-		case "downloadWatch":
-			a.S.Download = !cur
 		case "watchAlways":
 			a.S.WatchAlways = !cur
 		case "startMenu":
@@ -675,8 +673,6 @@ func (a *nv_nativeApp) click(id string) {
 		flag("autoUpdate", s.AutoUpdate)
 	case id == "t_allowSysSleep":
 		flag("allowSysSleep", s.AllowSysSle)
-	case id == "t_downloadWatch":
-		flag("downloadWatch", s.Download)
 	case id == "t_watchAlways":
 		flag("watchAlways", s.WatchAlways)
 	case id == "t_startMenu":
@@ -1363,7 +1359,7 @@ func (a *nv_nativeApp) drawHome(s StateJSON, p nv_palette, lw, y0 float64) float
 
 	// hero card
 	now := float64(time.Now().Unix())
-	awake := (s.Active || s.AutoDown || s.AutoProg != "") && !s.PausedBattery
+	awake := (s.Active || s.AutoProg != "") && !s.PausedBattery
 	var cv counterView
 	haveCounter := false
 	if awake {
@@ -1456,19 +1452,9 @@ func (a *nv_nativeApp) drawHome(s StateJSON, p nv_palette, lw, y0 float64) float
 	a.text(sub, m, y+heroSubY, cw, 18, 12, false, p.mut, 1, "Segoe UI")
 	if haveCounter {
 		// what is holding keep-awake, in the corner above the counter
-		why := ""
+		why := cv.label
 		if s.AutoProg != "" {
 			why = "بسبب " + s.AutoProg
-		}
-		if s.AutoDown {
-			if why != "" {
-				why += " + تحميل"
-			} else {
-				why = "بسبب تحميل شغال"
-			}
-		}
-		if why == "" {
-			why = cv.label
 		}
 		a.text(why, m+16, y+heroWhyY, cw-32, 16, 10.5, false, p.mut, 1, "Segoe UI")
 		a.dyn(m+6, y+heroCounterY-4, cw-12, counterH+8)
@@ -1710,7 +1696,7 @@ func (a *nv_nativeApp) needTick() bool {
 		return false
 	}
 	a.x.tick++
-	awake := (s.Active || s.AutoDown || s.AutoProg != "") && !s.PausedBattery
+	awake := (s.Active || s.AutoProg != "") && !s.PausedBattery
 	if a.page == "stats" {
 		return a.x.tick%5 == 0 // the current run and the machine lines move slowly
 	}

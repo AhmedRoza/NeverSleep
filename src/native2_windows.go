@@ -1102,21 +1102,23 @@ func (a *nv_nativeApp) n2settings(s StateJSON, p nv_palette, lw, y0 float64) flo
 		y += 40
 	}
 
-	// the two automatic conditions, and the screen/PC split
-	ch := 4.0 + 62*2 + 46 + 62
+	// the automatic program condition, and the screen/PC split
+	next := y + 68
+	if s.WatchAlways {
+		next += 36
+	}
+	ch := next + 64 - y
 	a.card(p, m, y, cw, ch)
-	a.swRow(p, "downloadWatch", "ابقى صاحي طول ما فيه تحميل", "أول ما سرعة النت تهدى يرجع عادي", m, y+4, cw)
-	a.rr(m+16, y+66, cw-32, 1, 0, p.line)
-	a.swRow(p, "watchAlways", "ابقى صاحي طول ما برنامج شغال", "طول ما البرنامج ده مفتوح، منع السكون شغال", m, y+66, cw)
+	a.swRow(p, "watchAlways", "ابقى صاحي طول ما برنامج شغال", "طول ما البرنامج ده مفتوح، منع السكون شغال", m, y+4, cw)
+	a.rr(m+16, y+62, cw-32, 1, 0, p.line)
 	if s.WatchAlways {
 		prog := s.WatchProc
 		if prog == "" {
 			prog = "اختار برنامج"
 		}
-		a.chipSized(p, "dlg_watch", prog, m+cw-16-(a.measure(prog, 12, false)+24), y+122, a.measure(prog, 12, false)+24, 28, false)
+		a.chipSized(p, "dlg_watch", prog, m+cw-16-(a.measure(prog, 12, false)+24), y+70, a.measure(prog, 12, false)+24, 28, false)
 	}
-	a.rr(m+16, y+156, cw-32, 1, 0, p.line)
-	a.swRow(p, "allowSysSleep", "سيب الجهاز ينام والشاشة صاحية", "الشاشة تفضل شغالة، والجهاز مسموح له ينام", m, y+162, cw)
+	a.swRow(p, "allowSysSleep", "سيب الجهاز ينام والشاشة صاحية", "الشاشة تفضل شغالة، والجهاز مسموح له ينام", m, next+2, cw)
 	y += ch + 10
 
 	// hotkey + warning

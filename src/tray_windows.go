@@ -297,8 +297,6 @@ func tipLines() []string {
 	switch {
 	case st.PausedBattery:
 		out = append(out, "متوقف مؤقتًا (على البطارية)")
-	case st.AutoDown && !st.Active:
-		out = append(out, "شغال · فيه تحميل شغال")
 	case st.AutoProg != "" && !st.Active:
 		out = append(out, "شغال · "+st.AutoProg+" مفتوح")
 	case st.Active && st.EndsAt > 0:
@@ -309,9 +307,6 @@ func tipLines() []string {
 		out = append(out, "شغال")
 	default:
 		out = append(out, "متوقف")
-	}
-	if st.AutoDown && st.Active {
-		out = append(out, "وفيه تحميل شغال")
 	}
 	if st.AutoProg != "" && st.Active {
 		out = append(out, "و"+st.AutoProg+" مفتوح")
@@ -542,13 +537,11 @@ func trayAdd() {
 
 // tipFor is the classic tooltip, used only when the hover popup is switched off.
 func tipFor(st StateJSON) (string, bool) {
-	on := (st.Active || st.AutoDown || st.AutoProg != "") && !st.PausedBattery
+	on := (st.Active || st.AutoProg != "") && !st.PausedBattery
 	var s string
 	switch {
 	case st.PausedBattery:
 		s = "Never Sleep: متوقف مؤقتًا (على البطارية)"
-	case st.AutoDown && !st.Active:
-		s = "Never Sleep: شغال، فيه تحميل شغال"
 	case st.AutoProg != "" && !st.Active:
 		s = "Never Sleep: شغال، " + st.AutoProg + " مفتوح"
 	case st.Active && st.EndsAt > 0:

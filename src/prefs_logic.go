@@ -2,7 +2,6 @@ package main
 
 import (
 	"sort"
-	"strings"
 	"time"
 )
 
@@ -104,51 +103,6 @@ func ValidStartDelay(m int) bool { return m >= 0 && m <= 120 }
 
 func ValidStartMenuAction(s string) bool { return s == "open" || s == "toggle" }
 
-// ---- transfer detection ----
-
-// A download or file transfer counts as running while the machine is pulling data at a
-// steady rate. Two samples above the high mark turn it on; six quiet samples turn it off,
-// so a stall between two files does not drop the PC back to sleep.
-const (
-	transferOnBps      = 200 * 1024 // bytes per second
-	transferOffBps     = 40 * 1024
-	transferOnSamples  = 2
-	transferOffSamples = 6
-)
-
-// TransferDetector turns byte-rate samples into "a transfer is running".
-type TransferDetector struct {
-	above   int
-	below   int
-	running bool
-}
-
-// Sample feeds one reading in bytes per second and reports the current state.
-func (d *TransferDetector) Sample(bps float64) bool {
-	switch {
-	case bps >= transferOnBps:
-		d.above++
-		d.below = 0
-		if d.above >= transferOnSamples {
-			d.running = true
-		}
-	case bps < transferOffBps:
-		d.below++
-		d.above = 0
-		if d.below >= transferOffSamples {
-			d.running = false
-		}
-	default:
-		d.above, d.below = 0, 0
-	}
-	return d.running
-}
-
-func (d *TransferDetector) Running() bool { return d.running }
-
-// Reset forgets the history, for when the switch goes off.
-func (d *TransferDetector) Reset() { *d = TransferDetector{} }
-
 // ---- usage statistics ----
 
 // UsageStats is the small history the Statistics section shows: how long the PC was kept
@@ -239,25 +193,3 @@ func (u *UsageStats) LastDays(n int, today time.Time) []struct {
 
 // SpanDays is how many separate days the app has been used.
 func (u *UsageStats) SpanDays() int { return len(u.Days) }
-
-// ---- wake reasons (shown to the user) ----
-
-// WakeReason names why the PC is being kept awake right now.
-type WakeReason struct {
-	Manual   bool
-	Download bool
-	Program  string // non-empty: the watched program is running
-}
-
-func (w WakeReason) Any() bool { return w.Manual || w.Download || w.Program != "" }
-
-// Key is a stable identifier for the reason, so the UI only repaints when it changes.
-func (w WakeReason) Key() string {
-	b := func(v bool) string {
-		if v {
-			return "1"
-		}
-		return "0"
-	}
-	return b(w.Manual) + b(w.Download) + strings.ToLower(w.Program)
-}

@@ -116,43 +116,6 @@ func TestWantedSeparatesScreenAndSystem(t *testing.T) {
 	}
 }
 
-func TestTransferDetector(t *testing.T) {
-	var d TransferDetector
-	if d.Sample(10 * 1024) {
-		t.Fatalf("a quiet line is not a transfer")
-	}
-	if d.Sample(900 * 1024) {
-		t.Fatalf("one fast sample is not enough on its own")
-	}
-	if !d.Sample(900 * 1024) {
-		t.Fatalf("two fast samples should turn the condition on")
-	}
-	// a stall between two files must not drop it
-	for i := 0; i < transferOffSamples-1; i++ {
-		if !d.Sample(0) {
-			t.Fatalf("dropped the condition too early at sample %d", i)
-		}
-	}
-	if d.Sample(0) {
-		t.Fatalf("a long quiet spell should turn it off")
-	}
-	// a single mid-range reading resets the counters instead of flipping the state
-	d.Reset()
-	d.Sample(900 * 1024)
-	d.Sample(900 * 1024)
-	if !d.Running() {
-		t.Fatalf("expected running")
-	}
-	d.Sample(120 * 1024) // between the two marks
-	if !d.Running() {
-		t.Fatalf("a mid reading should keep the state")
-	}
-	d.Reset()
-	if d.Running() {
-		t.Fatalf("Reset should clear the state")
-	}
-}
-
 func TestUsageStats(t *testing.T) {
 	u := NewUsageStats()
 	u.AddRun(3600, "2026-12-16")
@@ -228,7 +191,6 @@ func TestSettingsRoundTripWithNewFields(t *testing.T) {
 	s.StartDelay = 5
 	s.StartState = "on"
 	s.AllowSysSle = true
-	s.Download = true
 	s.WatchAlways = true
 	s.StartMenu = true
 	s.MenuAction = "toggle"
@@ -238,7 +200,7 @@ func TestSettingsRoundTripWithNewFields(t *testing.T) {
 	}
 	back := LoadSettings(f)
 	if back.Skin != "neumorphic" || back.Counter != "17" || back.StartDelay != 5 || back.StartState != "on" ||
-		!back.AllowSysSle || !back.Download || !back.WatchAlways || !back.StartMenu || back.MenuAction != "toggle" || !back.LastActive {
+		!back.AllowSysSle || !back.WatchAlways || !back.StartMenu || back.MenuAction != "toggle" || !back.LastActive {
 		t.Fatalf("round trip lost fields: %+v", back)
 	}
 	// junk values fall back to defaults instead of sticking

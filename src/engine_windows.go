@@ -57,11 +57,9 @@ type Engine struct {
 	watchName   string // non-empty: awake until this program closes
 	warned      bool   // the "ends soon" warning was already shown for the current countdown
 
-	// 2028 round: conditions that hold keep-awake on their own, and the usage history.
-	det       TransferDetector // download / file-transfer detection
-	autoDown  bool             // a transfer is running right now
-	autoProg  string           // the watched program is running right now
-	awakeFrom time.Time        // when keep-awake last became effective (for the statistics)
+	// 2028 round: the program condition that holds keep-awake on its own, and the history.
+	autoProg  string    // the chosen program is running right now
+	awakeFrom time.Time // when keep-awake last became effective (for the statistics)
 	usage     UsageStats
 	usageSave time.Time
 	wantPage  string // page the window should switch to ("stats" from the tray menu)
@@ -80,9 +78,6 @@ func newEngine() *Engine {
 		e.endsAt = e.endForLocked(e.startedAt)
 		e.awakeFrom = e.startedAt
 		logf("startup state: awake (mode %s)", e.s.StartState)
-	}
-	if e.s.Download {
-		resetNetSample()
 	}
 	if e.s.StartMenu && !startMenuInstalled() {
 		// the shortcut was deleted by hand: put it back, quietly. Re-writing it on every
@@ -211,14 +206,11 @@ func (e *Engine) loop() {
 		e.mu.Lock()
 		active, ends := e.active, e.endsAt
 		watching, warn, warned := e.watchName != "" || (e.s.WatchAlways && e.s.WatchProc != ""), e.s.WarnMin, e.warned
-		dl, smart := e.s.Download, e.s.SmartSleep
+		smart := e.s.SmartSleep
 		e.mu.Unlock()
 		d := 20 * time.Second
 		if watching {
 			d = 10 * time.Second // the watched program has to be noticed when it closes
-		}
-		if dl {
-			d = 3 * time.Second // the network counters need a steady pace to mean anything
 		}
 		if active && !ends.IsZero() {
 			next := ends
@@ -266,35 +258,26 @@ func (e *Engine) loop() {
 
 // awakeLocked is keep-awake in effect: the manual switch, or a condition holding it.
 func (e *Engine) awakeLocked() bool {
-	return e.active || e.autoDown || e.autoProg != ""
+	return e.active || e.autoProg != ""
 }
 
-// conditions reads the two automatic reasons. They make system calls, so they run outside
-// the engine lock; the results are stored under it by tick.
-func (e *Engine) conditions() (down bool, prog string) {
+// programCondition reads the one automatic reason. It makes a system call, so it runs
+// outside the engine lock; the result is stored under it by tick.
+func (e *Engine) programCondition() (prog string) {
 	e.mu.Lock()
-	dlOn, alwaysOn, wp := e.s.Download, e.s.WatchAlways, e.s.WatchProc
+	alwaysOn, wp := e.s.WatchAlways, e.s.WatchProc
 	e.mu.Unlock()
-	if dlOn {
-		if bps := netRateBps(); bps >= 0 {
-			down = e.det.Sample(bps)
-		} else {
-			down = e.det.Running()
-		}
-	} else {
-		e.det.Reset()
-	}
 	if alwaysOn && wp != "" && processRunning(wp) {
 		prog = wp
 	}
-	return down, prog
+	return prog
 }
 
 // tick applies the clock: conditions, smart-sleep window, countdown end, power requests,
 // and the awake-time history.
 func (e *Engine) tick() {
 	now := time.Now()
-	down, prog := e.conditions()
+	prog := e.programCondition()
 	e.mu.Lock()
 	in := e.s.SmartSleep && InWindow(now, e.s.SmartFrom, e.s.SmartTo)
 	if in && !e.smartIn && e.active {
@@ -322,7 +305,7 @@ func (e *Engine) tick() {
 			e.save()
 		}
 	}
-	e.autoDown, e.autoProg = down, prog
+	e.autoProg = prog
 	awake := e.awakeLocked()
 	if awake && e.awakeFrom.IsZero() {
 		e.awakeFrom = now
@@ -581,13 +564,6 @@ func (e *Engine) SetFlag(k string, v bool) {
 		e.s.HoverInfo = v
 	case "allowSysSleep":
 		e.s.AllowSysSle = v
-	case "downloadWatch":
-		e.s.Download = v
-		e.det.Reset()
-		resetNetSample()
-		if !v {
-			e.autoDown = false
-		}
 	case "watchAlways":
 		e.s.WatchAlways = v
 		if !v {
@@ -671,11 +647,9 @@ type StateJSON struct {
 	StartDelay  int    `json:"startDelay"`
 	StartState  string `json:"startState"`
 	AllowSysSle bool   `json:"allowSysSleep"`
-	Download    bool   `json:"downloadWatch"`
 	WatchAlways bool   `json:"watchAlways"`
 	StartMenu   bool   `json:"startMenu"`
 	MenuAction  string `json:"menuAction"`
-	AutoDown    bool   `json:"autoDown"`
 	AutoProg    string `json:"autoProg"`
 	AwakeSince  int64  `json:"awakeSince"`
 	TotalAwake  int64  `json:"totalAwake"`
@@ -699,9 +673,9 @@ func (e *Engine) Snapshot() StateJSON {
 		SmartOn: e.smartIn, SmartPaused: e.smartPaused, HoverInfo: e.s.HoverInfo,
 		Hotkey: e.s.Hotkey, HotkeyOK: hotkeyRegistered.Load(), WarnMin: e.s.WarnMin, Watch: e.watchName, WatchProc: e.s.WatchProc, Icon: e.s.Icon,
 		Skin: e.s.Skin, Counter: e.s.Counter, StartDelay: e.s.StartDelay, StartState: e.s.StartState,
-		AllowSysSle: e.s.AllowSysSle, Download: e.s.Download, WatchAlways: e.s.WatchAlways,
+		AllowSysSle: e.s.AllowSysSle, WatchAlways: e.s.WatchAlways,
 		StartMenu: e.s.StartMenu, MenuAction: e.s.MenuAction,
-		AutoDown: e.autoDown, AutoProg: e.autoProg,
+		AutoProg:   e.autoProg,
 		TotalAwake: e.usage.TotalAwake, Runs: e.usage.Runs, Longest: e.usage.Longest,
 		TodaySecs: e.usage.Day(TodayKey(time.Now())), WantPage: e.wantPage}
 	if !e.awakeFrom.IsZero() {
@@ -831,7 +805,7 @@ func (e *Engine) serve() error {
 		k := r.URL.Query().Get("k")
 		switch k {
 		case "keepScreen", "acOnly", "showElapsed", "autoUpdate", "autoStart", "smartSleep", "hoverInfo",
-			"allowSysSleep", "downloadWatch", "watchAlways", "startMenu":
+			"allowSysSleep", "watchAlways", "startMenu":
 			e.SetFlag(k, r.URL.Query().Get("v") == "1")
 		}
 		w.Write([]byte("ok"))

@@ -47,7 +47,6 @@ type Settings struct {
 	StartState  string `json:"startState"`    // on | off | last
 	LastActive  bool   `json:"lastActive"`    // keep-awake state when the app last ran (for "last")
 	AllowSysSle bool   `json:"allowSysSleep"` // screen stays on while the PC itself may sleep
-	Download    bool   `json:"downloadWatch"` // stay awake while a download/transfer is running
 	WatchAlways bool   `json:"watchAlways"`   // stay awake whenever WatchProc runs
 	StartMenu   bool   `json:"startMenu"`     // start-menu command installed
 	MenuAction  string `json:"menuAction"`    // open | toggle
@@ -119,7 +118,6 @@ func LoadSettings(file string) Settings {
 	getS("menuAction", ValidStartMenuAction, &s.MenuAction)
 	getB("lastActive", &s.LastActive)
 	getB("allowSysSleep", &s.AllowSysSle)
-	getB("downloadWatch", &s.Download)
 	getB("watchAlways", &s.WatchAlways)
 	getB("startMenu", &s.StartMenu)
 	if v, ok := raw["startDelay"]; ok {
