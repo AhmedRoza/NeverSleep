@@ -1186,12 +1186,13 @@ func (a *nv_nativeApp) n2look(s StateJSON, p nv_palette, lw, y0 float64) float64
 	a.text("بتتغير فورًا في النافذة وجنب الساعة", m+16, y+32, cw-32, 18, 11, false, p.mut, 2, "Segoe UI")
 	pvY := y + pvOff
 	// one copy of the chosen icon, in the form it takes while it is keeping the PC awake
-	pvBg := nv_withAlpha(p.txt, 0.05)
+	// the row keeps the page's own surface so its two lines of text stay readable; in the
+	// light theme the icon sits on a dark plate of its own, because the artwork is drawn for
+	// a dark surface
+	a.rr(m+16, pvY, cw-32, 64, 12, nv_withAlpha(p.txt, 0.05))
 	if p.light {
-		// the artwork is drawn for a dark surface, so it keeps one in the light theme too
-		pvBg = iconPlate
+		a.rr(m+26, pvY+4, 56, 56, 14, iconPlate)
 	}
-	a.rr(m+16, pvY, cw-32, 64, 12, pvBg)
 	a.logo(s.Icon, m+30, pvY+8, 48, false)
 	selName := IconNameAr(s.Icon)
 	if selName == "" {
