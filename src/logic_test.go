@@ -193,7 +193,7 @@ func TestSettingsRejectsJunk(t *testing.T) {
 	junk := `{"durationMinutes":-4,"theme":"neon","accent":"red","timerMode":"forever","untilTime":"99:99","smartFrom":"x","smartTo":"07:00"}`
 	os.WriteFile(p, []byte(junk), 0o644)
 	s := LoadSettings(p)
-	if s.DurationMinutes != 0 || s.Theme != "amoled" || s.Accent != "#00e5c8" || s.TimerMode != "duration" || s.UntilTime != "05:00" || s.SmartFrom != "23:00" {
+	if s.DurationMinutes != 0 || s.Theme != "light" || s.Accent != "#00e5c8" || s.TimerMode != "duration" || s.UntilTime != "05:00" || s.SmartFrom != "23:00" {
 		t.Fatalf("junk accepted: %+v", s)
 	}
 	os.WriteFile(p, []byte("{not json"), 0o644)

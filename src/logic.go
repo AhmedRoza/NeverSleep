@@ -64,7 +64,8 @@ const MaxDurationMin = 6000
 
 func DefaultSettings() Settings {
 	return Settings{
-		ShowElapsed: true, AutoUpdate: true, Theme: "amoled", Accent: "#00e5c8",
+		// a fresh install opens in the light variant; his own choice, whatever it is, is kept
+		ShowElapsed: true, AutoUpdate: true, Theme: "light", Accent: "#00e5c8",
 		TimerMode: "duration", UntilTime: "05:00",
 		SmartSleep: false, SmartFrom: "23:00", SmartTo: "07:00",
 		Hotkey: "Ctrl+Alt+N", WarnMin: 5, Icon: DefaultIcon, IconVer: 1,

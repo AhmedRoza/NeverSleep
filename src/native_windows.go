@@ -1446,6 +1446,10 @@ func (a *nv_nativeApp) drawHome(s StateJSON, p nv_palette, lw, y0 float64) float
 	total := 40 + 10 + ww
 	x := (lw - total) / 2
 	if s.Icon != "" {
+		if p.light {
+			// some of the artwork is a light glyph for a dark surface: keep it on one
+			a.rr(x-4, y-4, 48, 48, 12, iconPlate)
+		}
 		a.logo(s.Icon, x, y, 40, !s.Active)
 	}
 	a.text(word, x+50, y-2, ww+8, 44, 30, true, p.txt, 0, "Segoe Script")

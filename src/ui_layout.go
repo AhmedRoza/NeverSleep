@@ -36,3 +36,8 @@ const (
 	modalW    = 360.0
 	modalEdge = 10.0
 )
+
+// iconPlate is the surface the icon artwork sits on in the light theme. Every icon was drawn
+// for a dark background, and several are light glyphs that would wash out on a pale card, so
+// the artwork keeps its own dark plate instead of losing the glow that carries it.
+const iconPlate = 0xFF14161F

@@ -1186,7 +1186,12 @@ func (a *nv_nativeApp) n2look(s StateJSON, p nv_palette, lw, y0 float64) float64
 	a.text("بتتغير فورًا في النافذة وجنب الساعة", m+16, y+32, cw-32, 18, 11, false, p.mut, 2, "Segoe UI")
 	pvY := y + pvOff
 	// one copy of the chosen icon, in the form it takes while it is keeping the PC awake
-	a.rr(m+16, pvY, cw-32, 64, 12, nv_withAlpha(p.txt, 0.05))
+	pvBg := nv_withAlpha(p.txt, 0.05)
+	if p.light {
+		// the artwork is drawn for a dark surface, so it keeps one in the light theme too
+		pvBg = iconPlate
+	}
+	a.rr(m+16, pvY, cw-32, 64, 12, pvBg)
 	a.logo(s.Icon, m+30, pvY+8, 48, false)
 	selName := IconNameAr(s.Icon)
 	if selName == "" {
@@ -1197,16 +1202,20 @@ func (a *nv_nativeApp) n2look(s StateJSON, p nv_palette, lw, y0 float64) float64
 	icell := (cw - 32) / 6
 	drawIcon := func(id string, cx, cy, size float64) {
 		sel := s.Icon == id
+		tileBg := p.chip
+		if p.light {
+			tileBg = iconPlate
+		}
 		if sel {
 			a.rrGrad(cx-2, cy-2, size+4, size+4, 12, p.a, p.b, false)
-			a.rr(cx, cy, size, size, 10, p.card1)
+			a.rr(cx, cy, size, size, 10, tileBg)
 		} else {
 			bg := p.line
 			if a.hover == "ic_"+id {
 				bg = nv_mixc(p.line, p.a, 0.4)
 			}
 			a.rr(cx, cy, size, size, 10, bg)
-			a.rr(cx+1, cy+1, size-2, size-2, 9, p.chip)
+			a.rr(cx+1, cy+1, size-2, size-2, 9, tileBg)
 		}
 		a.logo(id, cx+4, cy+4, size-8, false)
 		a.addHit(cx, cy, size, size, "ic_"+id)
