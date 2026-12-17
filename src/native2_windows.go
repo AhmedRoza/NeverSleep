@@ -1134,6 +1134,16 @@ func (a *nv_nativeApp) n2settings(s StateJSON, p nv_palette, lw, y0 float64) flo
 		wx -= wd + 5
 	}
 	y += h2 + 10
+
+	// the uninstall card, at the bottom of the settings and set apart from them by its border
+	a.rr(m, y, cw, 150, 18, nv_withAlpha(p.danger, 0.45))
+	a.rr(m+1, y+1, cw-2, 148, 17, p.card1)
+	a.text("حذف البرنامج · Uninstall", m+16, y+12, cw-32, 22, 14, true, p.danger, 2, "Segoe UI")
+	a.text("بيمسح كل حاجة تخص Never Sleep من الجهاز، حتى الملف نفسه.", m+16, y+36, cw-32, 18, 11.5, false, p.mut, 2, "Segoe UI")
+	a.text("Removes everything Never Sleep put on this PC, including the exe.", m+16, y+54, cw-32, 18, 11, false, p.mut, 2, "Segoe UI")
+	a.button(p, "dlg_pw", "حذف البرنامج نهائيًا · Delete the app", m+16, y+88, cw-32, true)
+	y += 160
+
 	a.text("Never Sleep v"+s.Version, 0, y+2, lw, 20, 11.5, false, p.mut, 1, "Segoe UI")
 	y += 34
 	return y - y0
@@ -1347,14 +1357,6 @@ func (a *nv_nativeApp) n2look(s StateJSON, p nv_palette, lw, y0 float64) float64
 	}
 	y += 160
 
-	// uninstall
-	a.rr(m, y, cw, 150, 18, nv_withAlpha(p.danger, 0.45))
-	a.rr(m+1, y+1, cw-2, 148, 17, p.card1)
-	a.text("حذف البرنامج · Uninstall", m+16, y+12, cw-32, 22, 14, true, p.danger, 2, "Segoe UI")
-	a.text("بيمسح كل حاجة تخص Never Sleep من الجهاز، حتى الملف نفسه.", m+16, y+36, cw-32, 18, 11.5, false, p.mut, 2, "Segoe UI")
-	a.text("Removes everything Never Sleep put on this PC, including the exe.", m+16, y+54, cw-32, 18, 11, false, p.mut, 2, "Segoe UI")
-	a.button(p, "dlg_pw", "حذف البرنامج نهائيًا · Delete the app", m+16, y+88, cw-32, true)
-	y += 160
 	return y - y0
 }
 
