@@ -90,6 +90,13 @@ func TestIconSetting(t *testing.T) {
 	if len(AllIconIDs()) != len(IconIDs)+len(BonusIconIDs)+len(LegacyIcons) {
 		t.Fatal("AllIconIDs must cover every group once")
 	}
+	seen := map[string]bool{}
+	for _, id := range AllIconIDs() {
+		if seen[id] {
+			t.Fatalf("%q is listed twice: the picker draws one tile per icon", id)
+		}
+		seen[id] = true
+	}
 	for _, bad := range []string{"d05", "d10", "d00", "D01", "d1", ""} {
 		if ValidIcon(bad) {
 			t.Fatalf("%q is not part of the 3D set", bad)

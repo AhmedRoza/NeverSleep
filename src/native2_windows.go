@@ -1173,11 +1173,15 @@ func (a *nv_nativeApp) n2look(s StateJSON, p nv_palette, lw, y0 float64) float64
 	a.text("أيقونة البرنامج", m+16, y+10, cw-32, 22, 14, true, p.txt, 2, "Segoe UI")
 	a.text("بتتغير فورًا في النافذة وجنب الساعة", m+16, y+32, cw-32, 18, 11, false, p.mut, 2, "Segoe UI")
 	pvY := y + pvOff
+	// one copy of the chosen icon, in the form it takes while it is keeping the PC awake
 	a.rr(m+16, pvY, cw-32, 64, 12, nv_withAlpha(p.txt, 0.05))
 	a.logo(s.Icon, m+30, pvY+8, 48, false)
-	a.text("شغال", m+30+56, pvY, 60, 64, 12.5, true, p.a, 0, "Segoe UI")
-	a.logo(s.Icon, m+cw-30-48, pvY+8, 48, true)
-	a.text("متوقف", m+cw-30-48-66, pvY, 60, 64, 12.5, false, p.mut, 2, "Segoe UI")
+	selName := IconNameAr(s.Icon)
+	if selName == "" {
+		selName = "الأيقونة"
+	}
+	a.text(selName, m+30+56, pvY+6, cw-30-56-16, 26, 13, true, p.txt, 2, "Segoe UI")
+	a.text("زي ما بتظهر في النافذة وهو شغال", m+30+56, pvY+32, cw-30-56-16, 24, 10.5, false, p.mut, 2, "Segoe UI")
 	icell := (cw - 32) / 6
 	drawIcon := func(id string, cx, cy, size float64) {
 		sel := s.Icon == id
