@@ -322,37 +322,22 @@ func u16(s string) *uint16 { p, _ := windows.UTF16PtrFromString(s); return p }
 
 // ---- hover popup: a tiny owner-painted window, created once and only shown on hover ----
 
-func tipLines() []string {
-	st := eng.Snapshot()
-	out := []string{Clock12(time.Now())}
-	switch {
-	case st.PausedBattery:
-		out = append(out, "متوقف مؤقتًا (على البطارية)")
-	case st.AutoProg != "" && !st.Active:
-		out = append(out, "شغال · "+st.AutoProg+" مفتوح")
-	case st.Active && st.EndsAt > 0:
-		out = append(out, "شغال · متبقي "+HumanSpanShort(time.Until(time.Unix(st.EndsAt, 0))))
-	case st.Active && st.ShowElapsed:
-		out = append(out, "شغال بقاله "+HumanSpanShort(time.Since(time.Unix(st.StartedAt, 0))))
-	case st.Active:
-		out = append(out, "شغال")
-	default:
-		out = append(out, "متوقف")
-	}
-	if st.AutoProg != "" && st.Active {
-		out = append(out, "و"+st.AutoProg+" مفتوح")
-	}
-	out = append(out, BatteryLine(st.Battery))
+// tipInfoOf turns the engine snapshot into the tray's small state picture.
+func tipInfoOf(st StateJSON) tipInfo {
+	t := tipInfo{Active: st.Active, PausedBattery: st.PausedBattery, SmartPaused: st.SmartPaused,
+		AutoProg: st.AutoProg, EndsAt: st.EndsAt}
 	if st.SmartOn {
-		out = append(out, "وضع النوم لحد "+clock12(st.SmartTo))
+		t.SmartLine = "وضع النوم لحد " + clock12(st.SmartTo)
 	}
 	if strings.HasPrefix(st.UpdateMsg, updateFoundPrefix) {
 		if i := strings.Index(st.UpdateMsg, ")"); i > 0 {
-			out = append(out, "⬆ فيه تحديث جديد: "+st.UpdateMsg[len(updateFoundPrefix):i], "كليك يمين ← شيّك على تحديث")
+			t.UpdateLine = "⬆ فيه تحديث جديد: " + st.UpdateMsg[len(updateFoundPrefix):i]
 		}
 	}
-	return out
+	return t
 }
+
+func tipLines() []string { return tipLinesFor(tipInfoOf(eng.Snapshot()), time.Now()) }
 
 // clock12 renders a stored "HH:MM" the way the user reads time: 7:00 ص.
 func clock12(clock string) string {
@@ -566,31 +551,7 @@ func trayAdd() {
 	}
 }
 
-// tipFor is the classic tooltip, used only when the hover popup is switched off.
-func tipFor(st StateJSON) (string, bool) {
-	on := (st.Active || st.AutoProg != "") && !st.PausedBattery
-	var s string
-	switch {
-	case st.PausedBattery:
-		s = "Never Sleep: متوقف مؤقتًا (على البطارية)"
-	case st.AutoProg != "" && !st.Active:
-		s = "Never Sleep: شغال، " + st.AutoProg + " مفتوح"
-	case st.Active && st.EndsAt > 0:
-		s = "Never Sleep: شغال، متبقي " + HumanSpanShort(time.Until(time.Unix(st.EndsAt, 0)))
-	case st.Active && st.ShowElapsed:
-		s = "Never Sleep: شغال بقاله " + HumanSpanShort(time.Since(time.Unix(st.StartedAt, 0)))
-	case st.Active:
-		s = "Never Sleep: شغال"
-	case st.SmartPaused:
-		s = "Never Sleep: متوقف (وضع النوم)"
-	default:
-		s = "Never Sleep: متوقف"
-	}
-	if st.Battery.Have {
-		s += " · " + BatteryLine(st.Battery)
-	}
-	return s, on
-}
+func tipFor(st StateJSON) (string, bool) { return tipTextFor(tipInfoOf(st)) }
 
 // trayRefresh updates the icon in the background so callers (and the window) never wait for Explorer.
 func trayRefresh() { safeGo("trayRefresh", trayRefreshNow) }

@@ -51,7 +51,8 @@ func estimateToFull(s []batSample, now time.Time) int {
 	return int(est)
 }
 
-// BatteryLine is the one-line battery summary used by the tray popup and the tooltip.
+// BatteryLine formats a one-line battery summary. The tray no longer shows it: the app must not
+// report the power source at the user on its own. Kept for the window-side battery text.
 func BatteryLine(b BatteryInfo) string {
 	if !b.Have {
 		return "مفيش بطارية"
