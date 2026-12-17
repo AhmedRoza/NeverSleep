@@ -29,3 +29,10 @@ func heroRowY(withCounter bool) float64 {
 	}
 	return heroRowNoCountY
 }
+
+// The settings modal is drawn at this width, and the window may never be narrow enough to
+// squeeze it: the minimum window width has to leave it this much room on each side.
+const (
+	modalW    = 360.0
+	modalEdge = 10.0
+)

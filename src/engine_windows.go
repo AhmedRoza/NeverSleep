@@ -562,6 +562,30 @@ func (e *Engine) StartWatch(name string) string {
 	return ""
 }
 
+// WinPlacement is where the window was left last time: the frame's top-left corner in screen
+// pixels and the client area in logical pixels. A zero size means nothing is saved yet.
+func (e *Engine) WinPlacement() (x, y, w, h int) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.s.WinX, e.s.WinY, e.s.WinW, e.s.WinH
+}
+
+// SaveWinPlacement remembers where the window is and how big it is, and writes it with the
+// rest of the settings beside the exe.
+func (e *Engine) SaveWinPlacement(x, y, w, h int) {
+	if !validPlacement(w, h) {
+		return
+	}
+	e.mu.Lock()
+	if e.s.WinX == x && e.s.WinY == y && e.s.WinW == w && e.s.WinH == h {
+		e.mu.Unlock()
+		return
+	}
+	e.s.WinX, e.s.WinY, e.s.WinW, e.s.WinH = x, y, w, h
+	e.save()
+	e.mu.Unlock()
+}
+
 func (e *Engine) SetPref(k, v string) {
 	e.mu.Lock()
 	switch {
@@ -637,8 +661,6 @@ func (e *Engine) SetFlag(k string, v bool) {
 		if !v {
 			e.smartPaused = false
 		}
-	case "hoverInfo":
-		e.s.HoverInfo = v
 	case "allowSysSleep":
 		e.s.AllowSysSle = v
 	case "watchAlways":
@@ -655,9 +677,6 @@ func (e *Engine) SetFlag(k string, v bool) {
 	e.mu.Unlock()
 	if k == "autoUpdate" && v {
 		go checkForUpdate()
-	}
-	if k == "hoverInfo" && !v {
-		tipShow(false)
 	}
 	trayRefresh()
 	e.poke()
@@ -710,7 +729,6 @@ type StateJSON struct {
 	SmartTo       string      `json:"smartTo"`
 	SmartOn       bool        `json:"smartOn"`
 	SmartPaused   bool        `json:"smartPaused"`
-	HoverInfo     bool        `json:"hoverInfo"`
 	Hotkey        string      `json:"hotkey"`
 	HotkeyOK      bool        `json:"hotkeyOk"`
 	WarnMin       int         `json:"warnMin"`
@@ -748,7 +766,7 @@ func (e *Engine) Snapshot() StateJSON {
 		Battery:       bat, UptimeSecs: uptimeSeconds(),
 		TimerMode: e.s.TimerMode, UntilTime: e.s.UntilTime,
 		SmartSleep: e.s.SmartSleep, SmartFrom: e.s.SmartFrom, SmartTo: e.s.SmartTo,
-		SmartOn: e.smartIn, SmartPaused: e.smartPaused, HoverInfo: e.s.HoverInfo,
+		SmartOn: e.smartIn, SmartPaused: e.smartPaused,
 		Hotkey: e.s.Hotkey, HotkeyOK: hotkeyRegistered.Load(), WarnMin: e.s.WarnMin, Watch: e.watchName, WatchProc: e.s.WatchProc, Icon: e.s.Icon,
 		Skin: e.s.Skin, Counter: e.s.Counter, StartDelay: e.s.StartDelay, StartState: e.s.StartState,
 		AllowSysSle: e.s.AllowSysSle, WatchAlways: e.s.WatchAlways,
@@ -798,7 +816,6 @@ func (e *Engine) Quit() {
 	default:
 	}
 	time.Sleep(300 * time.Millisecond)
-	tipShow(false)
 	trayRemove()
 	// the window's browser cache is the only bulky thing the app creates: do not leave it behind
 	time.Sleep(300 * time.Millisecond)
@@ -882,10 +899,19 @@ func (e *Engine) serve() error {
 	mux.HandleFunc("/flag", auth(func(w http.ResponseWriter, r *http.Request) {
 		k := r.URL.Query().Get("k")
 		switch k {
-		case "keepScreen", "acOnly", "showElapsed", "autoUpdate", "autoStart", "smartSleep", "hoverInfo",
+		case "keepScreen", "acOnly", "showElapsed", "autoUpdate", "autoStart", "smartSleep",
 			"allowSysSleep", "watchAlways", "startMenu":
 			e.SetFlag(k, r.URL.Query().Get("v") == "1")
 		}
+		w.Write([]byte("ok"))
+	}))
+	mux.HandleFunc("/winplace", auth(func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		x, _ := strconv.Atoi(q.Get("x"))
+		y, _ := strconv.Atoi(q.Get("y"))
+		qw, _ := strconv.Atoi(q.Get("w"))
+		qh, _ := strconv.Atoi(q.Get("h"))
+		e.SaveWinPlacement(x, y, qw, qh)
 		w.Write([]byte("ok"))
 	}))
 	mux.HandleFunc("/pref", auth(func(w http.ResponseWriter, r *http.Request) {

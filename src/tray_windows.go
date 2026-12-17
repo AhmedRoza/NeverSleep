@@ -100,7 +100,6 @@ const (
 	ninBalloonClick  = 0x405
 	idDurBase        = 100
 	idClickTimer     = 11
-	idTipTimer       = 12
 	mfString         = 0
 	mfChecked        = 8
 	mfSeparator      = 0x800
@@ -198,14 +197,7 @@ var (
 	trayReady    bool
 	lastTip      string
 	lastIconOn   bool
-	lastHover    bool
 	trayCls      = "NeverSleepTrayWnd"
-	tipCls       = "NeverSleepTipWnd"
-	tipHwnd      windows.Handle
-	tipFont      windows.Handle
-	tipText      string
-	tipVisible   bool
-	tipMu        sync.Mutex
 	pendingClick bool
 	lastDbl      time.Time
 )
@@ -320,25 +312,6 @@ func loadPNGIconRaw(b []byte, size int) windows.Handle {
 
 func u16(s string) *uint16 { p, _ := windows.UTF16PtrFromString(s); return p }
 
-// ---- hover popup: a tiny owner-painted window, created once and only shown on hover ----
-
-// tipInfoOf turns the engine snapshot into the tray's small state picture.
-func tipInfoOf(st StateJSON) tipInfo {
-	t := tipInfo{Active: st.Active, PausedBattery: st.PausedBattery, SmartPaused: st.SmartPaused,
-		AutoProg: st.AutoProg, EndsAt: st.EndsAt}
-	if st.SmartOn {
-		t.SmartLine = "وضع النوم لحد " + clock12(st.SmartTo)
-	}
-	if strings.HasPrefix(st.UpdateMsg, updateFoundPrefix) {
-		if i := strings.Index(st.UpdateMsg, ")"); i > 0 {
-			t.UpdateLine = "⬆ فيه تحديث جديد: " + st.UpdateMsg[len(updateFoundPrefix):i]
-		}
-	}
-	return t
-}
-
-func tipLines() []string { return tipLinesFor(tipInfoOf(eng.Snapshot()), time.Now()) }
-
 // clock12 renders a stored "HH:MM" the way the user reads time: 7:00 ص.
 func clock12(clock string) string {
 	m, ok := ParseClock(clock)
@@ -346,156 +319,6 @@ func clock12(clock string) string {
 		return clock
 	}
 	return Clock12(time.Date(2000, 1, 1, m/60, m%60, 0, 0, time.Local))
-}
-
-func measureTip(hdc uintptr, text string, width int32) (int32, int32) {
-	r := rect{0, 0, width, 0}
-	pDrawText.Call(hdc, uintptr(unsafe.Pointer(u16(text))), ^uintptr(0), uintptr(unsafe.Pointer(&r)),
-		uintptr(dtCalcRect|dtLeft|dtTop|dtNoPrefix|dtWordBreak|dtRtlReading))
-	return r.Right - r.Left, r.Bottom - r.Top
-}
-
-// tipRender rebuilds the text, resizes the popup and parks it above the cursor.
-func tipRender() {
-	txt := strings.Join(tipLines(), "\r\n")
-	hdc, _, _ := pGetDC.Call(0)
-	if hdc == 0 {
-		return
-	}
-	pSelectObject.Call(hdc, uintptr(tipFont))
-	w, h := measureTip(hdc, txt, 240)
-	pReleaseDC.Call(0, hdc)
-	if w < 150 {
-		w = 150
-	}
-	w += 22
-	h += 18
-
-	var pt point
-	pGetCursorPos.Call(uintptr(unsafe.Pointer(&pt)))
-	x := pt.X - w/2
-	y := pt.Y - h - 26
-	if y < 0 {
-		y = pt.Y + 26
-	}
-	sw, _, _ := pGetSystemMetrics.Call(smCxScreen)
-	sh, _, _ := pGetSystemMetrics.Call(smCyScreen)
-	if x < 0 {
-		x = 0
-	}
-	if x+w > int32(sw) {
-		x = int32(sw) - w
-	}
-	if y+h > int32(sh) {
-		y = int32(sh) - h
-	}
-	if y < 0 {
-		y = 0
-	}
-	tipMu.Lock()
-	tipText = txt
-	tipMu.Unlock()
-	pSetWindowPos.Call(uintptr(tipHwnd), hwndTopmost, uintptr(x), uintptr(y), uintptr(w), uintptr(h), swpNoActivate|swpShowWindow)
-	pInvalidateRect.Call(uintptr(tipHwnd), 0, 1)
-}
-
-func tipShow(on bool) {
-	if tipHwnd == 0 {
-		return
-	}
-	if !on {
-		if tipVisible {
-			pKillTimer.Call(uintptr(tipHwnd), idTipTimer)
-			pShowWindow.Call(uintptr(tipHwnd), swHide)
-			tipVisible = false
-		}
-		return
-	}
-	if eng == nil {
-		return
-	}
-	if st := eng.Snapshot(); !st.HoverInfo {
-		return
-	}
-	tipRender()
-	pSetTimer.Call(uintptr(tipHwnd), idTipTimer, 300, 0)
-	tipVisible = true
-}
-
-func tipProc(hwnd, m, wp, lp uintptr) (ret uintptr) {
-	// A fault while painting the hover popup must never take the tray (and with it the engine) down.
-	defer func() {
-		if r := recover(); r != nil {
-			logf("recovered in tipProc: %v", r)
-			ret = 0
-		}
-	}()
-	switch uint32(m) {
-	case wmPaint:
-		var ps paintStruct
-		hdc, _, _ := pBeginPaint.Call(hwnd, uintptr(unsafe.Pointer(&ps)))
-		if hdc != 0 {
-			var rc rect
-			pGetClientRect.Call(hwnd, uintptr(unsafe.Pointer(&rc)))
-			if br, _, _ := pGetSysColorBrush.Call(colorInfoBk); br != 0 {
-				pFillRect.Call(hdc, uintptr(unsafe.Pointer(&rc)), br)
-			}
-			if br, _, _ := pGetSysColorBrush.Call(colorWindowFrame); br != 0 {
-				pFrameRect.Call(hdc, uintptr(unsafe.Pointer(&rc)), br)
-			}
-			pSelectObject.Call(hdc, uintptr(tipFont))
-			pSetBkMode.Call(hdc, 1) // TRANSPARENT
-			if col, _, _ := pGetSysColor.Call(colorInfoText); col != 0 {
-				pSetTextColor.Call(hdc, col)
-			}
-			tipMu.Lock()
-			txt := tipText
-			tipMu.Unlock()
-			r2 := rect{rc.Left + 11, rc.Top + 9, rc.Right - 11, rc.Bottom - 9}
-			pDrawText.Call(hdc, uintptr(unsafe.Pointer(u16(txt))), ^uintptr(0), uintptr(unsafe.Pointer(&r2)),
-				uintptr(dtLeft|dtTop|dtNoPrefix|dtWordBreak|dtRtlReading))
-		}
-		pEndPaint.Call(hwnd, uintptr(unsafe.Pointer(&ps)))
-		return 0
-	case wmTimerMsg:
-		if wp == idTipTimer && tipVisible {
-			// The tray window never gets WM_MOUSELEAVE (the cursor is over Explorer's icon, not
-			// over our hidden window), so the popup is hidden here once the cursor has left the icon.
-			if !cursorNearTrayIcon() && time.Since(lastTrayMove) > 700*time.Millisecond {
-				tipShow(false)
-				return 0
-			}
-			tipTicks++
-			if tipTicks%3 == 0 {
-				tipRender()
-			}
-		}
-		return 0
-	case wmMouseLeave:
-		tipShow(false)
-		return 0
-	}
-	r, _, _ := pDefWindowProc.Call(hwnd, m, wp, lp)
-	return r
-}
-
-func tipCreate(hinst windows.Handle) {
-	cb := windows.NewCallback(tipProc)
-	var wc wndClassEx
-	wc.Size = uint32(unsafe.Sizeof(wc))
-	wc.WndProc = cb
-	wc.Instance = hinst
-	wc.ClassName = u16(tipCls)
-	wc.Background = windows.Handle(colorInfoBk + 1) // COLOR_INFOBK + 1 is the matching brush
-	pRegisterClassEx.Call(uintptr(unsafe.Pointer(&wc)))
-	h13 := -13
-	fh, _, _ := pCreateFontW.Call(uintptr(h13), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 0, 0,
-		uintptr(unsafe.Pointer(u16("Segoe UI"))))
-	tipFont = windows.Handle(fh)
-	h, _, _ := pCreateWindowEx.Call(0x00000008|0x00000080|0x08000000, // WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE
-		uintptr(unsafe.Pointer(u16(tipCls))), uintptr(unsafe.Pointer(u16(""))), 0x80000000,
-		0, 0, 10, 10, 0, 0, uintptr(hinst), 0)
-	tipHwnd = windows.Handle(h)
 }
 
 var _ = fmt.Sprintf
@@ -540,8 +363,8 @@ func trayAdd() {
 	trayMu.Lock()
 	st := eng.Snapshot()
 	tip, on := tipFor(st)
-	lastTip, lastIconOn, lastHover, trayReady = tip, on, st.HoverInfo, true
-	trayAdded = notify(nimAdd, on, tip, !st.HoverInfo)
+	lastTip, lastIconOn, trayReady = tip, on, true
+	trayAdded = notify(nimAdd, on, tip, true)
 	trayMu.Unlock()
 	if !trayAdded {
 		pSetTimer.Call(uintptr(trayHwnd), idTrayRetry, 2000, 0)
@@ -551,7 +374,31 @@ func trayAdd() {
 	}
 }
 
-func tipFor(st StateJSON) (string, bool) { return tipTextFor(tipInfoOf(st)) }
+// tipFor is the tray icon's Windows tooltip: the state, the running time and the battery.
+func tipFor(st StateJSON) (string, bool) {
+	on := (st.Active || st.AutoProg != "") && !st.PausedBattery
+	var s string
+	switch {
+	case st.PausedBattery:
+		s = "Never Sleep: متوقف مؤقتًا (على البطارية)"
+	case st.AutoProg != "" && !st.Active:
+		s = "Never Sleep: شغال، " + st.AutoProg + " مفتوح"
+	case st.Active && st.EndsAt > 0:
+		s = "Never Sleep: شغال، متبقي " + HumanSpanShort(time.Until(time.Unix(st.EndsAt, 0)))
+	case st.Active && st.ShowElapsed:
+		s = "Never Sleep: شغال بقاله " + HumanSpanShort(time.Since(time.Unix(st.StartedAt, 0)))
+	case st.Active:
+		s = "Never Sleep: شغال"
+	case st.SmartPaused:
+		s = "Never Sleep: متوقف (وضع النوم)"
+	default:
+		s = "Never Sleep: متوقف"
+	}
+	if st.Battery.Have {
+		s += " · " + BatteryLine(st.Battery)
+	}
+	return s, on
+}
 
 // trayRefresh updates the icon in the background so callers (and the window) never wait for Explorer.
 func trayRefresh() { safeGo("trayRefresh", trayRefreshNow) }
@@ -584,13 +431,13 @@ func trayRefreshNow() {
 	if iconChanged {
 		loadTrayIcons(st.Icon)
 	}
-	if !iconChanged && tip == lastTip && on == lastIconOn && st.HoverInfo == lastHover {
+	if !iconChanged && tip == lastTip && on == lastIconOn {
 		return
 	}
-	lastTip, lastIconOn, lastHover = tip, on, st.HoverInfo
-	if !notify(nimModify, on, tip, !st.HoverInfo) {
+	lastTip, lastIconOn = tip, on
+	if !notify(nimModify, on, tip, true) {
 		// the icon is gone (Explorer restarted or the first add failed): add it again
-		if notify(nimAdd, on, tip, !st.HoverInfo) {
+		if notify(nimAdd, on, tip, true) {
 			logf("tray icon re-added after a failed modify")
 		}
 	}
@@ -687,9 +534,6 @@ func showMenu(hwnd windows.Handle) {
 	}
 }
 
-var lastTipRender, lastTrayMove time.Time
-var tipTicks int
-
 var pNotifyIconGetRect = shell32.NewProc("Shell_NotifyIconGetRect")
 
 type notifyIconIdentifier struct {
@@ -697,24 +541,6 @@ type notifyIconIdentifier struct {
 	Hwnd windows.Handle
 	ID   uint32
 	Guid windows.GUID
-}
-
-// cursorNearTrayIcon asks Windows where the icon is and checks the cursor against it
-// (with a few pixels of margin). If Windows cannot say, it returns false and the
-// "no tray mouse message lately" rule decides.
-func cursorNearTrayIcon() bool {
-	var id notifyIconIdentifier
-	id.Size = uint32(unsafe.Sizeof(id))
-	id.Hwnd = trayHwnd
-	id.ID = 1
-	var rc rect
-	if hr, _, _ := pNotifyIconGetRect.Call(uintptr(unsafe.Pointer(&id)), uintptr(unsafe.Pointer(&rc))); hr != 0 {
-		return false
-	}
-	var pt point
-	pGetCursorPos.Call(uintptr(unsafe.Pointer(&pt)))
-	const m = 4
-	return pt.X >= rc.Left-m && pt.X <= rc.Right+m && pt.Y >= rc.Top-m && pt.Y <= rc.Bottom+m
 }
 
 func trayProc(hwnd, m, wp, lp uintptr) (ret uintptr) {
@@ -747,23 +573,7 @@ func trayProc(hwnd, m, wp, lp uintptr) (ret uintptr) {
 		case wmLButtonDown:
 			return 0
 		case wmRButtonUp:
-			tipShow(false)
 			showMenu(windows.Handle(hwnd))
-			return 0
-		case wmMouseMove:
-			lastTrayMove = time.Now()
-			var tme trackMouseEvent
-			tme.cbSize = uint32(unsafe.Sizeof(tme))
-			tme.dwFlags = tmeLeave
-			tme.hwndTrack = windows.Handle(hwnd)
-			pTrackMouseEvent.Call(uintptr(unsafe.Pointer(&tme)))
-			if !tipVisible || time.Since(lastTipRender) > 500*time.Millisecond {
-				lastTipRender = time.Now()
-				tipShow(true)
-			}
-			return 0
-		case wmMouseLeave:
-			tipShow(false)
 			return 0
 		}
 		return 0
@@ -832,7 +642,6 @@ func runTray() {
 	}
 	hi, _, _ := kernel32.NewProc("GetModuleHandleW").Call(0)
 	hinst := windows.Handle(hi)
-	tipCreate(hinst)
 	cb := windows.NewCallback(trayProc)
 	var wc wndClassEx
 	wc.Size = uint32(unsafe.Sizeof(wc))

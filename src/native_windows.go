@@ -89,6 +89,11 @@ var (
 	nv_pIsIconic        = nv_user32n.NewProc("IsIconic")
 	nv_pGetSysMetrics   = nv_user32n.NewProc("GetSystemMetrics")
 	nv_pDwmSetAttr      = nv_dwmapi.NewProc("DwmSetWindowAttribute")
+	nv_pGetWindowRect   = nv_user32n.NewProc("GetWindowRect")
+	nv_pIsZoomed        = nv_user32n.NewProc("IsZoomed")
+
+	nv_pMonitorFromRect = nv_user32n.NewProc("MonitorFromRect")
+	nv_pGetMonitorInfo  = nv_user32n.NewProc("GetMonitorInfoW")
 )
 
 const (
@@ -106,7 +111,100 @@ const (
 	nv_wmTimer      = 0x0113
 	nv_wmApp        = 0x8000
 	nv_wmState      = nv_wmApp + 1
+
+	nv_wmExitSizeMove = 0x0232 // the user let go of the window's edge or title bar
 )
+
+// nvWinStyle is the window style: caption, system menu, minimize box, maximize box, resize
+// border. The style has to be the same one the window is created with for the size
+// arithmetic below to be right.
+const nvWinStyle = 0x00C00000 | 0x00080000 | 0x00020000 | 0x00010000 | 0x00040000
+
+// nv_monitorInfo is MONITORINFO: the screen's rectangle and the work area inside it.
+type nv_monitorInfo struct {
+	Size    uint32
+	Monitor nv_winRect
+	Work    nv_winRect
+	Flags   uint32
+}
+
+// nvWorkArea is the usable area of the screen nearest r, without the taskbar.
+func nvWorkArea(r nv_winRect) nv_winRect {
+	mon, _, _ := nv_pMonitorFromRect.Call(uintptr(unsafe.Pointer(&r)), 2) // MONITOR_DEFAULTTONEAREST
+	if mon != 0 {
+		mi := nv_monitorInfo{Size: uint32(unsafe.Sizeof(nv_monitorInfo{}))}
+		if ok, _, _ := nv_pGetMonitorInfo.Call(mon, uintptr(unsafe.Pointer(&mi))); ok != 0 {
+			return mi.Work
+		}
+	}
+	sw, _, _ := nv_pGetSysMetrics.Call(0)
+	sh, _, _ := nv_pGetSysMetrics.Call(1)
+	return nv_winRect{0, 0, int32(sw), int32(sh)}
+}
+
+// nvFrameSize is the whole window, frame included, for a client area of cw x ch pixels.
+func nvFrameSize(cw, ch int) (int, int) {
+	rc := nv_winRect{0, 0, int32(cw), int32(ch)}
+	nv_pAdjustRectEx.Call(uintptr(unsafe.Pointer(&rc)), nvWinStyle, 0, 0)
+	return int(rc.R - rc.L), int(rc.B - rc.T)
+}
+
+// applySavedPlacement puts the window back where he left it, and brings it back on screen if
+// that place no longer exists. sc is the display scaling the window was created at.
+func applySavedPlacement(h uintptr, sc float64) {
+	// The window runs in its own process, so the placement is read straight from the settings
+	// file beside the exe; only the engine process ever writes it.
+	x, y, w, hgt := ReadWinPlacement(settingsPath())
+	if !validPlacement(w, hgt) {
+		return // nothing saved yet: the centred default stands
+	}
+	if sc <= 0 {
+		sc = 1
+	}
+	ww, wh := nvFrameSize(int(math.Round(float64(w)*sc)), int(math.Round(float64(hgt)*sc)))
+	minW, minH := nvFrameSize(int(math.Round(MinWinW*sc)), int(math.Round(MinWinH*sc)))
+	work := nvWorkArea(nv_winRect{int32(x), int32(y), int32(x + ww), int32(y + wh)})
+	p := placeWindow(
+		placeRect{x, y, ww, wh},
+		placeRect{int(work.L), int(work.T), int(work.R - work.L), int(work.B - work.T)},
+		minW, minH)
+	nv_pSetWindowPos.Call(h, 0, uintptr(p.X), uintptr(p.Y), uintptr(p.W), uintptr(p.H), 0x0004|0x0010)
+	logf("window placement restored: %d,%d %dx%d", p.X, p.Y, p.W, p.H)
+}
+
+// savePlacement writes the window's current corner and client size into the settings. A
+// maximised or minimised window keeps the placement it had, so a maximise does not overwrite
+// the size he actually chose.
+func (a *nv_nativeApp) savePlacement() {
+	if a.hwnd == 0 {
+		return
+	}
+	if r, _, _ := nv_pIsZoomed.Call(a.hwnd); r != 0 {
+		return
+	}
+	if r, _, _ := nv_pIsIconic.Call(a.hwnd); r != 0 {
+		return
+	}
+	var wr, cr nv_winRect
+	nv_pGetWindowRect.Call(a.hwnd, uintptr(unsafe.Pointer(&wr)))
+	nv_pGetClientRect.Call(a.hwnd, uintptr(unsafe.Pointer(&cr)))
+	if cr.R <= 0 || cr.B <= 0 {
+		return
+	}
+	sc := a.sc
+	if sc <= 0 {
+		sc = 1
+	}
+	x, y := int(wr.L), int(wr.T)
+	w, h := int(math.Round(float64(cr.R)/sc)), int(math.Round(float64(cr.B)/sc))
+	if !validPlacement(w, h) {
+		return
+	}
+	// The engine owns the settings file, so the window asks it to remember the placement
+	// rather than writing the file itself.
+	path := fmt.Sprintf("/winplace?x=%d&y=%d&w=%d&h=%d", x, y, w, h)
+	safeGo("save window placement", func() { a.call(path) })
+}
 
 type nv_wndClassEx struct {
 	Size       uint32
@@ -309,8 +407,8 @@ func runNativeUI(port, token string) {
 	if nv_pGetDpiForWindow.Find() == nil {
 		// no window yet: use the system value through a throw-away query below
 	}
-	const style = 0x00C00000 | 0x00080000 | 0x00020000 | 0x02000000 | 0x00040000 | 0x00010000 // caption, sysmenu, minimize, resize border, maximize
-	cw, ch := 420, 680
+	const style = nvWinStyle | 0x02000000 // plus WS_CLIPCHILDREN
+	cw, ch := DefaultWinW, DefaultWinH
 	rc := nv_winRect{0, 0, int32(cw), int32(ch)}
 	nv_pAdjustRectEx.Call(uintptr(unsafe.Pointer(&rc)), style, 0, 0)
 	sw, _, _ := nv_pGetSysMetrics.Call(0)
@@ -341,6 +439,7 @@ func runNativeUI(port, token string) {
 		nv_pAdjustRectEx.Call(uintptr(unsafe.Pointer(&rc)), style, 0, 0)
 		nv_pSetWindowPos.Call(h, 0, uintptr(x), uintptr(y), uintptr(rc.R-rc.L), uintptr(rc.B-rc.T), 0x0006)
 	}
+	applySavedPlacement(h, nv_app.sc)
 	// dark title bar, rounded corners on Windows 11 (ignored where unsupported)
 	one := int32(1)
 	if nv_pDwmSetAttr.Find() == nil {
@@ -434,8 +533,8 @@ func nativeProc(hwnd, msg, wp, lp uintptr) uintptr {
 		return 1
 	case 0x0024: // WM_GETMINMAXINFO: smallest allowed window
 		mm := (*[10]int32)(*(*unsafe.Pointer)(unsafe.Pointer(&lp)))
-		var r nv_winRect = nv_winRect{0, 0, int32(math.Round(380 * a.sc)), int32(math.Round(520 * a.sc))}
-		nv_pAdjustRectEx.Call(uintptr(unsafe.Pointer(&r)), 0x00CF0000, 0, 0)
+		var r nv_winRect = nv_winRect{0, 0, int32(math.Round(MinWinW * a.sc)), int32(math.Round(MinWinH * a.sc))}
+		nv_pAdjustRectEx.Call(uintptr(unsafe.Pointer(&r)), nvWinStyle, 0, 0)
 		mm[6], mm[7] = r.R-r.L, r.B-r.T
 		return 0
 	case nv_wmSize:
@@ -532,7 +631,11 @@ func nativeProc(hwnd, msg, wp, lp uintptr) uintptr {
 	case n2MsgRes:
 		a.n2result()
 		return 0
+	case nv_wmExitSizeMove:
+		a.savePlacement()
+		return 0
 	case nv_wmClose:
+		a.savePlacement()
 		nv_pDestroyWindow.Call(hwnd)
 		return 0
 	case nv_wmDestroy:
@@ -596,7 +699,7 @@ func (a *nv_nativeApp) onState() {
 	a.seeded = true
 	a.setTarget("orb", b(s.Active), 380*time.Millisecond, first)
 	for k, v := range map[string]bool{"keepScreen": s.KeepScreen, "showElapsed": s.ShowElapsed, "acOnly": s.AcOnly, "autoStart": s.AutoStart,
-		"smartSleep": s.SmartSleep, "hoverInfo": s.HoverInfo, "autoUpdate": s.AutoUpdate,
+		"smartSleep": s.SmartSleep, "autoUpdate": s.AutoUpdate,
 		"allowSysSleep": s.AllowSysSle, "watchAlways": s.WatchAlways,
 		"startMenu": s.StartMenu} {
 		a.setTarget("sw_"+k, b(v), d, first)
@@ -623,8 +726,6 @@ func (a *nv_nativeApp) click(id string) {
 			a.S.AutoStart = !cur
 		case "smartSleep":
 			a.S.SmartSleep = !cur
-		case "hoverInfo":
-			a.S.HoverInfo = !cur
 		case "autoUpdate":
 			a.S.AutoUpdate = !cur
 		case "allowSysSleep":
@@ -667,8 +768,6 @@ func (a *nv_nativeApp) click(id string) {
 		flag("autoStart", s.AutoStart)
 	case id == "t_smartSleep":
 		flag("smartSleep", s.SmartSleep)
-	case id == "t_hoverInfo":
-		flag("hoverInfo", s.HoverInfo)
 	case id == "t_autoUpdate":
 		flag("autoUpdate", s.AutoUpdate)
 	case id == "t_allowSysSleep":
@@ -1640,7 +1739,6 @@ func (a *nv_nativeApp) drawSettings(s StateJSON, p nv_palette, lw, y0 float64) f
 		{"acOnly", "على الشاحن بس", "يوقف لو فصلت الشاحن"},
 		{"autoStart", "تشغيل مع ويندوز", "يفتح في الخلفية جنب الساعة من غير نافذة"},
 		{"smartSleep", "وضع النوم الذكي", "يقفل منع السكون لوحده في وقت النوم"},
-		{"hoverInfo", "معلومات سريعة جنب الساعة", "نافذة صغيرة تظهر لما تقف على أيقونة الترايه"},
 		{"autoUpdate", "تحديث تلقائي من GitHub", "بيشيّك على نسخة جديدة لوحده"},
 	}
 	h := float64(len(rows))*62 + 8

@@ -477,7 +477,10 @@ func (a *nv_nativeApp) n2layout(m *n2Modal) (float64, float64, float64, float64,
 	if lw == 0 {
 		lw, lh = 420, 760
 	}
-	w := 360.0
+	w := modalW
+	if w > lw-2*modalEdge { // never wider than the window it sits in
+		w = lw - 2*modalEdge
+	}
 	y := 18.0 + 26
 	y += float64(len(m.desc)) * 18
 	if len(m.desc) > 0 {
@@ -1040,7 +1043,6 @@ func (a *nv_nativeApp) n2settings(s StateJSON, p nv_palette, lw, y0 float64) flo
 		{"showElapsed", "عدّاد مدة التشغيل", "يعرض بقاله قد إيه شغال"},
 		{"acOnly", "على الشاحن بس", "يوقف لو فصلت الشاحن"},
 		{"smartSleep", "وضع النوم الذكي", "يقفل منع السكون لوحده في وقت النوم"},
-		{"hoverInfo", "معلومات سريعة جنب الساعة", "نافذة صغيرة تظهر لما تقف على أيقونة الترايه"},
 		{"autoUpdate", "تحديث تلقائي من GitHub", "بيشيّك على نسخة جديدة لوحده"},
 	}
 	extra := 0.0

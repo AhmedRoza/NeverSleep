@@ -251,7 +251,6 @@ body.paused *,body.paused *::before,body.paused *::after{animation-play-state:pa
     <div class="row"><div><div class="rl">وضع النوم الذكي</div><div class="rs">يقفل منع السكون لوحده في وقت النوم</div></div><button class="sw" id="sw_smart"></button></div>
     <div class="until" id="smartrow" hidden><span>من</span><input type="time" id="sfrom"><span>لحد</span><input type="time" id="sto"><button class="chip" id="sapply">حفظ</button></div>
     <div class="note" id="smartnote" hidden></div>
-    <div class="row"><div><div class="rl">معلومات سريعة جنب الساعة</div><div class="rs">نافذة صغيرة تظهر لما تقف على أيقونة الترايه</div></div><button class="sw" id="sw_hover"></button></div>
     <div class="row"><div><div class="rl">تحديث تلقائي من GitHub</div><div class="rs" id="updsub">بيشيّك على نسخة جديدة لوحده</div></div><button class="sw" id="sw_upd"></button></div>
     <div class="until"><button class="chip" id="updnow">شيّك على تحديث دلوقتي</button></div>
     <div class="note" id="updnote" hidden></div>
@@ -383,7 +382,7 @@ function render(){
   else if(S.active){st.textContent=S.keepScreen?'شغال: اللابتوب والشاشة صاحيين':'شغال: اللابتوب صاحي';st.className='st on'}
   else{st.textContent='متوقف';st.className='st'}
   $('sub').textContent=S.active?(S.endsAt>0?'بيقفل الساعة '+clock12(S.endsAt):''):(S.smartPaused?'وضع النوم قفله لحد '+clk(S.smartTo):'إعدادات السكون العادية شغالة');
-  sw('sw_screen',S.keepScreen);sw('sw_elapsed',S.showElapsed);sw('sw_ac',S.acOnly);sw('sw_auto',S.autoStart);sw('sw_upd',S.autoUpdate);sw('sw_smart',S.smartSleep);sw('sw_hover',S.hoverInfo);
+  sw('sw_screen',S.keepScreen);sw('sw_elapsed',S.showElapsed);sw('sw_ac',S.acOnly);sw('sw_auto',S.autoStart);sw('sw_upd',S.autoUpdate);sw('sw_smart',S.smartSleep);
   const durMode=S.timerMode!=='until';
   document.querySelectorAll('#chips .chip').forEach(c=>c.classList.toggle('sel',durMode&&+c.dataset.m===S.durationMin));
   $('until').value=S.untilTime||'05:00';
@@ -444,7 +443,6 @@ $('sw_ac').onclick=async()=>{await nsSet('acOnly',!S.acOnly);pull()};
 $('sw_auto').onclick=async()=>{await nsSet('autoStart',!S.autoStart);pull()};
 $('sw_upd').onclick=async()=>{await nsSet('autoUpdate',!S.autoUpdate);pull()};
 $('sw_smart').onclick=async()=>{await nsSet('smartSleep',!S.smartSleep);pull()};
-$('sw_hover').onclick=async()=>{await nsSet('hoverInfo',!S.hoverInfo);pull()};
 $('chips').onclick=async e=>{const b=e.target.closest('.chip');if(b){await nsDuration(+b.dataset.m);pull()}};
 async function applyFree(){const h=parseInt($('th').value||'0',10),m=parseInt($('tm').value||'0',10),t=h*60+m;
   const bad=!(h>=0&&m>=0&&m<=59&&h<=99&&t>=1);$('th').classList.toggle('bad',bad);$('tm').classList.toggle('bad',bad);

@@ -32,7 +32,6 @@ type Settings struct {
 	SmartSleep bool   `json:"smartSleep"`
 	SmartFrom  string `json:"smartFrom"` // "HH:MM"
 	SmartTo    string `json:"smartTo"`   // "HH:MM"
-	HoverInfo  bool   `json:"hoverInfo"`
 
 	Hotkey    string `json:"hotkey"`    // global toggle shortcut like "Ctrl+Alt+N"; "" = off
 	WarnMin   int    `json:"warnMin"`   // minutes of warning before a countdown ends; 0 = off
@@ -51,6 +50,14 @@ type Settings struct {
 	WatchAlways bool   `json:"watchAlways"`   // stay awake whenever WatchProc runs
 	StartMenu   bool   `json:"startMenu"`     // start-menu command installed
 	MenuAction  string `json:"menuAction"`    // open | toggle
+
+	// Where the window was left, remembered between runs: the frame's top-left corner in
+	// screen pixels and the client area in logical pixels, so a change of display scaling
+	// does not distort it. A zero size means nothing has been saved yet.
+	WinX int `json:"winX"`
+	WinY int `json:"winY"`
+	WinW int `json:"winW"`
+	WinH int `json:"winH"`
 }
 
 const MaxDurationMin = 6000
@@ -60,7 +67,7 @@ func DefaultSettings() Settings {
 		ShowElapsed: true, AutoUpdate: true, Theme: "amoled", Accent: "#00e5c8",
 		TimerMode: "duration", UntilTime: "05:00",
 		SmartSleep: false, SmartFrom: "23:00", SmartTo: "07:00",
-		HoverInfo: true, Hotkey: "Ctrl+Alt+N", WarnMin: 5, Icon: DefaultIcon, IconVer: 1,
+		Hotkey: "Ctrl+Alt+N", WarnMin: 5, Icon: DefaultIcon, IconVer: 1,
 		Skin: "cupertino", Counter: "03", StartState: "last", MenuAction: "open",
 	}
 }
@@ -112,7 +119,6 @@ func LoadSettingsReport(file string) (Settings, bool) {
 	getB("showElapsed", &s.ShowElapsed)
 	getB("autoUpdate", &s.AutoUpdate)
 	getB("smartSleep", &s.SmartSleep)
-	getB("hoverInfo", &s.HoverInfo)
 	getS("theme", ValidTheme, &s.Theme)
 	getS("accent", ValidAccent, &s.Accent)
 	getS("timerMode", ValidTimerMode, &s.TimerMode)
@@ -162,6 +168,21 @@ func LoadSettingsReport(file string) (Settings, bool) {
 			s.WarnMin = int(f)
 		}
 	}
+	getI := func(k string, lo, hi int, dst *int) {
+		if v, ok := raw[k]; ok {
+			var f float64
+			if json.Unmarshal(v, &f) == nil && f == float64(int(f)) && int(f) >= lo && int(f) <= hi {
+				*dst = int(f)
+			}
+		}
+	}
+	getI("winX", -100000, 100000, &s.WinX)
+	getI("winY", -100000, 100000, &s.WinY)
+	getI("winW", 0, 8000, &s.WinW)
+	getI("winH", 0, 8000, &s.WinH)
+	if !validPlacement(s.WinW, s.WinH) { // a size the window cannot open at is not a placement
+		s.WinX, s.WinY, s.WinW, s.WinH = 0, 0, 0, 0
+	}
 	s.Accent = strings.ToLower(s.Accent)
 	if v, ok := raw["durationMinutes"]; ok {
 		var f float64
@@ -170,6 +191,28 @@ func LoadSettingsReport(file string) (Settings, bool) {
 		}
 	}
 	return s, false
+}
+
+// ReadWinPlacement reads only the window placement out of the settings file, with none of the
+// repair LoadSettings does, so a second process can read it without touching the file.
+func ReadWinPlacement(file string) (x, y, w, h int) {
+	b, err := os.ReadFile(file)
+	if err != nil {
+		return 0, 0, 0, 0
+	}
+	var raw struct {
+		X int `json:"winX"`
+		Y int `json:"winY"`
+		W int `json:"winW"`
+		H int `json:"winH"`
+	}
+	if json.Unmarshal(b, &raw) != nil {
+		return 0, 0, 0, 0
+	}
+	if !validPlacement(raw.W, raw.H) {
+		return 0, 0, 0, 0
+	}
+	return raw.X, raw.Y, raw.W, raw.H
 }
 
 func SaveSettings(file string, s Settings) error {

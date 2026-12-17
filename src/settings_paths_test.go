@@ -24,7 +24,6 @@ const file2027 = `{
  "smartSleep": true,
  "smartFrom": "23:00",
  "smartTo": "06:30",
- "hoverInfo": false,
  "hotkey": "Ctrl+Alt+K",
  "warnMin": 10,
  "watchProc": "chrome.exe",
@@ -52,8 +51,8 @@ func TestSettingsFrom2027File(t *testing.T) {
 	if s.Theme != "light" || s.Accent != "#e394b4" || s.TimerMode != "until" || s.UntilTime != "05:30" {
 		t.Fatalf("theme, accent and timer must carry over: %+v", s)
 	}
-	if !s.SmartSleep || s.SmartFrom != "23:00" || s.SmartTo != "06:30" || s.HoverInfo {
-		t.Fatalf("smart sleep and hover must carry over: %+v", s)
+	if !s.SmartSleep || s.SmartFrom != "23:00" || s.SmartTo != "06:30" {
+		t.Fatalf("smart sleep must carry over: %+v", s)
 	}
 	if s.Hotkey != "Ctrl+Alt+K" || s.WarnMin != 10 || s.WatchProc != "chrome.exe" {
 		t.Fatalf("hotkey, warning and the watched program must carry over: %+v", s)

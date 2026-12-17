@@ -37,7 +37,6 @@ func (e *Engine) Uninstall() {
 	setRunKey(false)
 	removeStartMenuLink()
 	removeOwnData()
-	tipShow(false)
 	trayRemove()
 	// delayed self-delete: wait for this process to exit, retry while Windows still holds the file
 	cmd := exec.Command("cmd.exe")

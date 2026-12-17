@@ -172,7 +172,7 @@ func TestSettingsRoundTripAndMigration(t *testing.T) {
 	if s.Theme != "light" || s.Accent != "#ff6fa5" {
 		t.Fatalf("theme/accent: %+v", s)
 	}
-	if s.TimerMode != "duration" || s.UntilTime != "05:00" || s.SmartFrom != "23:00" || s.SmartTo != "07:00" || !s.HoverInfo || s.SmartSleep {
+	if s.TimerMode != "duration" || s.UntilTime != "05:00" || s.SmartFrom != "23:00" || s.SmartTo != "07:00" || s.SmartSleep {
 		t.Fatalf("new defaults wrong: %+v", s)
 	}
 	s.UntilTime = "04:30"
@@ -190,14 +190,11 @@ func TestSettingsRoundTripAndMigration(t *testing.T) {
 func TestSettingsRejectsJunk(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "settings.json")
-	junk := `{"durationMinutes":-4,"theme":"neon","accent":"red","timerMode":"forever","untilTime":"99:99","smartFrom":"x","smartTo":"07:00","hoverInfo":false}`
+	junk := `{"durationMinutes":-4,"theme":"neon","accent":"red","timerMode":"forever","untilTime":"99:99","smartFrom":"x","smartTo":"07:00"}`
 	os.WriteFile(p, []byte(junk), 0o644)
 	s := LoadSettings(p)
 	if s.DurationMinutes != 0 || s.Theme != "amoled" || s.Accent != "#00e5c8" || s.TimerMode != "duration" || s.UntilTime != "05:00" || s.SmartFrom != "23:00" {
 		t.Fatalf("junk accepted: %+v", s)
-	}
-	if s.HoverInfo {
-		t.Fatal("hoverInfo false should be kept")
 	}
 	os.WriteFile(p, []byte("{not json"), 0o644)
 	if got := LoadSettings(p); got != DefaultSettings() {
