@@ -51,8 +51,7 @@ var windowHwnd atomic.Uintptr
 // iconDataURIs feeds the webview fallback's picker (small PNGs, built once on demand).
 func iconDataURIs() map[string]string {
 	m := map[string]string{}
-	all := append(append([]string{}, IconIDs...), LegacyIcons...)
-	for _, id := range all {
+	for _, id := range AllIconIDs() {
 		if b := iconBytesAt(id, true, 48); len(b) > 0 {
 			m[id] = "data:image/png;base64," + base64.StdEncoding.EncodeToString(b)
 		}

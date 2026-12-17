@@ -199,8 +199,8 @@ func (e *Engine) applyPowerLocked() {
 }
 
 // loop is the only timer in the app. It sleeps 20 s while idle, 10 s while a program is
-// being watched, 3 s while the transfer condition is on, and wakes exactly when a countdown
-// ends or a sleep window opens, so a switched-off app costs almost nothing.
+// being watched, and wakes exactly when a countdown ends or a sleep window opens, so a
+// switched-off app costs almost nothing.
 func (e *Engine) loop() {
 	for {
 		e.mu.Lock()

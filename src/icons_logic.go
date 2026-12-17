@@ -20,6 +20,16 @@ var IconNamesAr = []string{
 	"موجات", "حرف N", "قفل", "حلقة", "دخان",
 }
 
+// BonusIconIDs is the eight 3D designs, a separate extra set shown under its own heading
+// beneath the eighteen. Same sizes and states, same picker.
+var BonusIconIDs = []string{"d01", "d02", "d03", "d04", "d06", "d07", "d08", "d09"}
+
+// BonusIconNamesAr is the short name of each 3D design, same order as BonusIconIDs.
+var BonusIconNamesAr = []string{
+	"قمر لامع", "سحابة طينية", "عين كريستال", "زرار نحاسي",
+	"Z نيون", "درع معدني", "حلقة جيلي", "لمبة سيراميك",
+}
+
 // LegacyIcons are the six letters from the previous set: a sun, bolt, cup, power, no-Zz, bulb.
 var LegacyIcons = []string{"a", "b", "c", "d", "e", "f"}
 
@@ -35,8 +45,26 @@ func IsLegacyIcon(s string) bool {
 	return false
 }
 
+func IsBonusIcon(s string) bool {
+	for _, id := range BonusIconIDs {
+		if s == id {
+			return true
+		}
+	}
+	return false
+}
+
+// AllIconIDs is every icon the app ships: the eighteen, the eight 3D extras, the letters.
+func AllIconIDs() []string {
+	all := make([]string, 0, len(IconIDs)+len(BonusIconIDs)+len(LegacyIcons))
+	all = append(all, IconIDs...)
+	all = append(all, BonusIconIDs...)
+	all = append(all, LegacyIcons...)
+	return all
+}
+
 func ValidIcon(s string) bool {
-	if IsLegacyIcon(s) {
+	if IsLegacyIcon(s) || IsBonusIcon(s) {
 		return true
 	}
 	for _, id := range IconIDs {
@@ -61,6 +89,11 @@ func IconIndex(s string) int {
 func IconNameAr(s string) string {
 	if i := IconIndex(s); i >= 0 && i < len(IconNamesAr) {
 		return IconNamesAr[i]
+	}
+	for i, id := range BonusIconIDs {
+		if s == id && i < len(BonusIconNamesAr) {
+			return BonusIconNamesAr[i]
+		}
 	}
 	return ""
 }

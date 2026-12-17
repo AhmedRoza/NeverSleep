@@ -76,6 +76,25 @@ func TestIconSetting(t *testing.T) {
 			t.Fatalf("%q is an old icon and must still work", ok)
 		}
 	}
+	if len(BonusIconIDs) != 8 || len(BonusIconNamesAr) != 8 {
+		t.Fatalf("expected eight 3D extras, got %d", len(BonusIconIDs))
+	}
+	for i, ok := range BonusIconIDs {
+		if !ValidIcon(ok) || IconNameAr(ok) == "" || IconNameAr(ok) != BonusIconNamesAr[i] {
+			t.Fatalf("%q should be a valid, named 3D icon", ok)
+		}
+		if IconIndex(ok) != -1 {
+			t.Fatalf("%q must stay out of the main eighteen", ok)
+		}
+	}
+	if len(AllIconIDs()) != len(IconIDs)+len(BonusIconIDs)+len(LegacyIcons) {
+		t.Fatal("AllIconIDs must cover every group once")
+	}
+	for _, bad := range []string{"d05", "d10", "d00", "D01", "d1", ""} {
+		if ValidIcon(bad) {
+			t.Fatalf("%q is not part of the 3D set", bad)
+		}
+	}
 	for _, bad := range []string{"", "g", "A", "ab", "../a"} {
 		if ValidIcon(bad) {
 			t.Fatal(bad)

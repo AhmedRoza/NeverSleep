@@ -1157,13 +1157,22 @@ func (a *nv_nativeApp) n2look(s StateJSON, p nv_palette, lw, y0 float64) float64
 	y := y0 + 16
 	a.text("المظهر", m, y, cw, 30, 20, true, p.txt, 2, "Segoe UI")
 	y += 40
-	// the icon: eighteen designs plus the six letters the app shipped before
-	legacyY := 56 + 76 + 3*56 + 12
-	iconH := float64(legacyY) + 74
+	// the icon: eighteen designs, the eight 3D extras under their own heading, then the six
+	// letters the app shipped before
+	const pvOff = 56.0 // the preview row sits this far below the card top
+	const tile, pitch = 46.0, 56.0
+	mainRows := float64((len(IconIDs) + 5) / 6)
+	bonusRows := float64((len(BonusIconIDs) + 5) / 6)
+	mainBottom := 76 + (mainRows-1)*pitch + tile
+	bonusLabel := mainBottom + 10
+	bonusTop := bonusLabel + 26
+	legacyLabel := bonusTop + (bonusRows-1)*pitch + tile + 10
+	legacyTop := legacyLabel + 26
+	iconH := pvOff + legacyTop + tile + 10
 	a.card(p, m, y, cw, iconH)
 	a.text("أيقونة البرنامج", m+16, y+10, cw-32, 22, 14, true, p.txt, 2, "Segoe UI")
 	a.text("بتتغير فورًا في النافذة وجنب الساعة", m+16, y+32, cw-32, 18, 11, false, p.mut, 2, "Segoe UI")
-	pvY := y + 56
+	pvY := y + pvOff
 	a.rr(m+16, pvY, cw-32, 64, 12, nv_withAlpha(p.txt, 0.05))
 	a.logo(s.Icon, m+30, pvY+8, 48, false)
 	a.text("شغال", m+30+56, pvY, 60, 64, 12.5, true, p.a, 0, "Segoe UI")
@@ -1188,15 +1197,24 @@ func (a *nv_nativeApp) n2look(s StateJSON, p nv_palette, lw, y0 float64) float64
 	}
 	for i, id := range IconIDs {
 		col, row := i%6, i/6
-		cx := m + cw - 16 - icell*float64(col+1) + (icell-46)/2
-		cy := pvY + 76 + float64(row)*56
-		drawIcon(id, cx, cy, 46)
+		cx := m + cw - 16 - icell*float64(col+1) + (icell-tile)/2
+		cy := pvY + 76 + float64(row)*pitch
+		drawIcon(id, cx, cy, tile)
 	}
-	a.rr(m+16, y+float64(legacyY)-8, cw-32, 1, 0, p.line)
-	a.text("الأيقونات القديمة", m+16, y+float64(legacyY), cw-32, 18, 10.5, false, p.mut, 2, "Segoe UI")
+	// the 3D extras, a group of their own under the eighteen
+	a.rr(m+16, pvY+bonusLabel-4, cw-32, 1, 0, p.line)
+	a.text("إضافي · مجموعة 3D", m+16, pvY+bonusLabel, cw-32, 18, 10.5, false, p.mut, 2, "Segoe UI")
+	for i, id := range BonusIconIDs {
+		col, row := i%6, i/6
+		cx := m + cw - 16 - icell*float64(col+1) + (icell-tile)/2
+		cy := pvY + bonusTop + float64(row)*pitch
+		drawIcon(id, cx, cy, tile)
+	}
+	a.rr(m+16, pvY+legacyLabel-4, cw-32, 1, 0, p.line)
+	a.text("الأيقونات القديمة", m+16, pvY+legacyLabel, cw-32, 18, 10.5, false, p.mut, 2, "Segoe UI")
 	for i, id := range LegacyIcons {
-		cx := m + cw - 16 - icell*float64(i+1) + (icell-46)/2
-		drawIcon(id, cx, y+float64(legacyY)+20, 46)
+		cx := m + cw - 16 - icell*float64(i+1) + (icell-tile)/2
+		drawIcon(id, cx, pvY+legacyTop, tile)
 	}
 	y += iconH + 10
 
