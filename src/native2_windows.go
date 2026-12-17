@@ -6,10 +6,8 @@ package main
 // appearance, icon picker, contact page and the uninstall dialog.
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
-	"image/jpeg"
 	"net/url"
 	"os/exec"
 	"regexp"
@@ -74,7 +72,6 @@ type n2Extra struct {
 	devs      []Device
 	devsOK    bool
 	scanning  bool
-	photo     *nv_logoImg
 	resErr    string
 	resClose  bool
 	resPend   bool
@@ -778,8 +775,8 @@ func (a *nv_nativeApp) n2click(id string) bool {
 				nv_pPostMsg.Call(a.hwnd, n2MsgRedraw, 0, 0)
 			})
 		}
-	case id == "wa" || id == "ig":
-		k := map[string]string{"wa": "whatsapp", "ig": "instagram"}[id]
+	case id == "gh" || id == "wa" || id == "ig":
+		k := map[string]string{"gh": "github", "wa": "whatsapp", "ig": "instagram"}[id]
 		if u, ok := contactURLs[k]; ok {
 			exec.Command("rundll32", "url.dll,FileProtocolHandler", u).Start()
 		}
@@ -1361,54 +1358,17 @@ func (a *nv_nativeApp) n2look(s StateJSON, p nv_palette, lw, y0 float64) float64
 
 // ---------- contact ----------
 
-func (a *nv_nativeApp) photoImg() *nv_logoImg {
-	if a.x.photo != nil {
-		return a.x.photo
-	}
-	li := &nv_logoImg{}
-	a.x.photo = li
-	im, err := jpeg.Decode(bytes.NewReader(photoJPG))
-	if err != nil {
-		return li
-	}
-	bd := im.Bounds()
-	w, h := bd.Dx(), bd.Dy()
-	pix := make([]byte, w*h*4)
-	for yy := 0; yy < h; yy++ {
-		for xx := 0; xx < w; xx++ {
-			r, g, b, _ := im.At(bd.Min.X+xx, bd.Min.Y+yy).RGBA()
-			o := (yy*w + xx) * 4
-			pix[o], pix[o+1], pix[o+2], pix[o+3] = byte(b>>8), byte(g>>8), byte(r>>8), 255
-		}
-	}
-	li.pix = pix
-	pGdipBitmapScan0.Call(uintptr(w), uintptr(h), uintptr(w*4), 0x000E200B, uintptr(unsafe.Pointer(&pix[0])), uintptr(unsafe.Pointer(&li.img)))
-	return li
-}
-
 func (a *nv_nativeApp) n2about(s StateJSON, p nv_palette, lw, y0 float64) float64 {
 	const m = 16.0
 	cw := lw - 2*m
-	y := y0 + 28
-	d := 132.0
-	x := (lw - d) / 2
-	a.circle(lw/2, y+d/2, d/2+4, nv_withAlpha(p.a, 0.5))
-	if li := a.photoImg(); li.img != 0 {
-		pts, tys := rrPoints((x)*a.sc, y*a.sc, d*a.sc, d*a.sc, d*a.sc/2)
-		var path uintptr
-		pGdipCreatePath2.Call(uintptr(unsafe.Pointer(&pts[0])), uintptr(unsafe.Pointer(&tys[0])), uintptr(len(pts)), 0, uintptr(unsafe.Pointer(&path)))
-		if path != 0 {
-			n2ClipPath.Call(a.g, path, 0)
-			pGdipDrawImageRect.Call(a.g, li.img, uintptr(int32(x*a.sc)), uintptr(int32(y*a.sc)), uintptr(int32(d*a.sc)), uintptr(int32(d*a.sc)))
-			n2ResetClip.Call(a.g)
-			pGdipDeletePath.Call(path)
-		}
-	}
-	y += d + 18
-	a.text("Ahmed Roza", 0, y, lw, 34, 24, true, p.txt, 1, "Segoe UI")
-	y += 36
+	y := y0 + 34
+	// his name sits where the photo used to be, in the same face and weight as the wordmark
+	a.text("Ahmed Roza", 0, y, lw, 48, 30, true, p.txt, 1, "Segoe Script")
+	y += 52
 	a.text("صنعه أحمد روزا", 0, y, lw, 22, 13, false, p.mut, 1, "Segoe UI")
-	y += 40
+	y += 44
+	a.contactBtn(p, "gh", "GitHub", "AhmedRoza", m, y, cw, nv_hexc("#a8b0c2", 1))
+	y += 70
 	a.contactBtn(p, "wa", "واتساب", "Ahmed Roza", m, y, cw, nv_hexc("#34c26b", 1))
 	y += 70
 	a.contactBtn(p, "ig", "إنستجرام", "ahmed_roza_", m, y, cw, nv_hexc("#d9609a", 1))

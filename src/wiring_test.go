@@ -180,3 +180,55 @@ func TestReadmeTellsTheTruthAboutAppData(t *testing.T) {
 		t.Fatal("the README must list the start-menu shortcut it writes")
 	}
 }
+
+func TestContactSection(t *testing.T) {
+	n2 := readSrc(t, "native2_windows.go")
+	ui := readSrc(t, "ui_windows.go")
+	html := readSrc(t, "ui.html")
+
+	// no photo, no placeholder circle, no silhouette
+	for name, body := range map[string]string{"native2_windows.go": n2, "ui_windows.go": ui, "ui.html": html} {
+		if strings.Contains(body, "photo.jpg") || strings.Contains(body, "{{PHOTO}}") || strings.Contains(body, "photoImg") {
+			t.Errorf("%s still references his photo", name)
+		}
+	}
+	if strings.Contains(html, `class="ph"`) {
+		t.Error("the placeholder circle is still in the contact page")
+	}
+
+	// his name takes the photo's place, in the wordmark's face
+	start := strings.Index(n2, "func (a *nv_nativeApp) n2about(")
+	end := start + strings.Index(n2[start:], "\n}\n")
+	about := n2[start : end+2]
+	if !strings.Contains(about, `"Ahmed Roza"`) || !strings.Contains(about, `"Segoe Script"`) {
+		t.Error("his name must be drawn in the wordmark's face")
+	}
+	if strings.Contains(about, "circle(") {
+		t.Error("the avatar circle is still drawn in the contact section")
+	}
+	if !strings.Contains(html, "Segoe Script") {
+		t.Error("the contact page's name no longer uses the wordmark face")
+	}
+
+	// the three links, exactly, through the app's own browser handling
+	for _, want := range []string{
+		`"github":    "https://github.com/AhmedRoza"`,
+		`"whatsapp":  "https://wa.me/201095064150"`,
+		`"instagram": "https://www.instagram.com/ahmed_roza_"`,
+	} {
+		if !strings.Contains(ui, want) {
+			t.Errorf("missing link %s", want)
+		}
+	}
+	if !strings.Contains(n2, `"gh": "github"`) {
+		t.Error("the GitHub button is not wired to the app's link handler")
+	}
+	if !strings.Contains(n2, `exec.Command("rundll32", "url.dll,FileProtocolHandler", u)`) {
+		t.Error("links must open in the default browser, not inside the app")
+	}
+	for _, id := range []string{`"gh", "GitHub"`, `"wa", "واتساب"`, `"ig", "إنستجرام"`} {
+		if !strings.Contains(about, id) {
+			t.Errorf("the contact section is missing the %s button", id)
+		}
+	}
+}

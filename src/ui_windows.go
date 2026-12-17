@@ -4,7 +4,6 @@ package main
 
 import (
 	_ "embed"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -28,10 +27,8 @@ import (
 //go:embed ui.html
 var uiHTML string
 
-//go:embed assets/photo.jpg
-var photoJPG []byte
-
 var contactURLs = map[string]string{
+	"github":    "https://github.com/AhmedRoza",
 	"whatsapp":  "https://wa.me/201095064150",
 	"instagram": "https://www.instagram.com/ahmed_roza_",
 }
@@ -168,7 +165,7 @@ func runUI(port, token string) {
 			exec.Command("rundll32", "url.dll,FileProtocolHandler", u).Start()
 		}
 	})
-	html := strings.Replace(uiHTML, "{{PHOTO}}", "data:image/jpeg;base64,"+base64.StdEncoding.EncodeToString(photoJPG), 1)
+	html := uiHTML
 	w.SetHtml(html)
 	logf("window ready, running")
 	w.Run()
