@@ -86,6 +86,10 @@ type n2Extra struct {
 	hfont     uintptr
 	deleted   bool
 	procsBusy bool
+	stats     StatsJSON
+	statsOK   bool
+	statsBusy bool
+	statsAt   time.Time
 	tick      int
 	dynR      [][4]float64
 }
@@ -351,6 +355,26 @@ func (a *nv_nativeApp) n2submit() {
 			}
 			return b
 		})
+	case "delay":
+		n, ok := atoiStrict(m.text(0))
+		if !ok || !ValidStartDelay(n) {
+			a.n2fail("اكتب رقم من 0 لـ 120")
+			return
+		}
+		a.mu.Lock()
+		a.S.StartDelay = n
+		a.mu.Unlock()
+		a.n2bg([]string{"/pref?k=startDelay&v=" + strconv.Itoa(n)}, true, func(string, int, error) string { return "حصل خطأ" })
+	case "procset":
+		v := strings.TrimSpace(m.text(0))
+		if !ValidProcName(v) {
+			a.n2fail("اكتب اسم البرنامج زي chrome.exe")
+			return
+		}
+		a.mu.Lock()
+		a.S.WatchProc = NormProcName(v)
+		a.mu.Unlock()
+		a.n2bg([]string{"/pref?k=watchProc&v=" + url.QueryEscape(NormProcName(v))}, true, func(string, int, error) string { return "حصل خطأ" })
 	case "accent":
 		v := m.text(0)
 		if !hexRe.MatchString(v) {
@@ -604,6 +628,31 @@ func (a *nv_nativeApp) n2click(id string) bool {
 		a.n2open(&n2Modal{kind: "smart", title: "وقت وضع النوم", desc: []string{"اكتب الوقت بنظام 24 ساعة"}, okText: "حفظ", fields: []n2Field{
 			{cap: "من: ساعة", row: 0, col: 0, ncol: 2, max: 2, num: true, text: hh(s.SmartFrom)}, {cap: "من: دقيقة", row: 0, col: 1, ncol: 2, max: 2, num: true, text: mm(s.SmartFrom)},
 			{cap: "لحد: ساعة", row: 1, col: 0, ncol: 2, max: 2, num: true, text: hh(s.SmartTo)}, {cap: "لحد: دقيقة", row: 1, col: 1, ncol: 2, max: 2, num: true, text: mm(s.SmartTo)}}})
+	case id == "dlg_watch":
+		m := &n2Modal{kind: "procset", title: "البرنامج اللي يخليك صاحي", desc: []string{"طول ما البرنامج ده مفتوح، منع السكون شغال"}, okText: "حفظ", extraH: 108,
+			chips: []string{"IDMan.exe"}, fields: []n2Field{{cap: "اسم البرنامج", row: 0, col: 0, ncol: 1, max: 60, ltr: true, text: s.WatchProc}}}
+		a.n2open(m)
+		safeGo("procs", func() {
+			body, code, err := a.callS("/procs")
+			if err != nil || code != 200 {
+				return
+			}
+			var l []string
+			if jsonUnmarshal(body, &l) != nil {
+				return
+			}
+			sort.Strings(l)
+			a.mu.Lock()
+			if a.x.mod == m {
+				for _, n := range l {
+					if !strings.EqualFold(n, "idman.exe") && len(m.chips) < 9 {
+						m.chips = append(m.chips, n)
+					}
+				}
+			}
+			a.mu.Unlock()
+			nv_pPostMsg.Call(a.hwnd, n2MsgRedraw, 0, 0)
+		})
 	case id == "dlg_proc":
 		m := &n2Modal{kind: "proc", title: "ابقى صاحي لحد ما برنامج يقفل", desc: []string{"اختار البرنامج، وأول ما يتقفل منع السكون بيقف لوحده"}, okText: "ابدأ", extraH: 108,
 			chips: []string{"IDMan.exe"}, fields: []n2Field{{cap: "اسم البرنامج", row: 0, col: 0, ncol: 1, max: 60, ltr: true, text: s.WatchProc}}}
@@ -667,6 +716,53 @@ func (a *nv_nativeApp) n2click(id string) bool {
 		a.S.Accent = v
 		a.mu.Unlock()
 		a.act("/pref?k=accent&v=" + url.QueryEscape(v))
+	case strings.HasPrefix(id, "sk_"):
+		v := strings.TrimPrefix(id, "sk_")
+		if ValidSkin(v) {
+			a.mu.Lock()
+			a.S.Skin = v
+			a.mu.Unlock()
+			a.act("/pref?k=skin&v=" + v)
+		}
+	case strings.HasPrefix(id, "cnt_"):
+		v := strings.TrimPrefix(id, "cnt_")
+		if ValidCounter(v) {
+			a.mu.Lock()
+			a.S.Counter = v
+			a.mu.Unlock()
+			a.act("/pref?k=counter&v=" + v)
+		}
+	case strings.HasPrefix(id, "delay_"):
+		v := strings.TrimPrefix(id, "delay_")
+		a.mu.Lock()
+		if n, err := strconv.Atoi(v); err == nil {
+			a.S.StartDelay = n
+		}
+		a.mu.Unlock()
+		a.act("/pref?k=startDelay&v=" + v)
+	case id == "dlg_delay":
+		a.n2open(&n2Modal{kind: "delay", title: "يبدأ بعد كام دقيقة؟", desc: []string{"من 0 لـ 120 دقيقة. صفر يعني على طول."}, okText: "حفظ",
+			fields: []n2Field{{cap: "دقيقة", row: 0, col: 0, ncol: 1, max: 3, num: true, text: strconv.Itoa(s.StartDelay)}}})
+	case id == "ss_on" || id == "ss_off" || id == "ss_last":
+		v := strings.TrimPrefix(id, "ss_")
+		a.mu.Lock()
+		a.S.StartState = v
+		a.mu.Unlock()
+		a.act("/pref?k=startState&v=" + v)
+	case id == "ma_open" || id == "ma_toggle":
+		v := strings.TrimPrefix(id, "ma_")
+		a.mu.Lock()
+		a.S.MenuAction = v
+		a.mu.Unlock()
+		a.act("/pref?k=menuAction&v=" + v)
+	case id == "statsnow":
+		a.mu.Lock()
+		busy := a.x.statsBusy
+		a.x.statsBusy = true
+		a.mu.Unlock()
+		if !busy {
+			safeGo("stats", a.fetchStats)
+		}
 	case id == "rescan":
 		if !a.x.scanning {
 			a.x.scanning = true
@@ -833,6 +929,46 @@ func (a *nv_nativeApp) n2timerExtra(s StateJSON, p nv_palette, lw, y, m, cw floa
 
 // ---------- settings ----------
 
+// swRow is one switch row: a title, a one-line explanation, and the switch itself.
+func (a *nv_nativeApp) swRow(p nv_palette, id, title, sub string, x, y, w float64) {
+	a.text(title, x+76, y+10, w-92, 22, 13.5, true, p.txt, 2, "Segoe UI")
+	a.text(sub, x+76, y+32, w-92, 20, 11, false, p.mut, 2, "Segoe UI")
+	a.toggle(p, id, x+18, y+18)
+}
+
+// chipRow lays out chips right to left and returns the height it used.
+func (a *nv_nativeApp) chipRow(p nv_palette, items []struct {
+	id, label string
+	sel       bool
+}, x, y, w float64) float64 {
+	cx := x + w
+	cy := y
+	for _, it := range items {
+		cw := a.measure(it.label, 12, false) + 22
+		if cx-cw < x && cx < x+w {
+			cx = x + w
+			cy += 34
+		}
+		a.chipSized(p, it.id, it.label, cx-cw, cy, cw, 28, it.sel)
+		cx -= cw + 6
+	}
+	return cy - y + 28
+}
+
+// chipRows says how many rows chipRow needs for these labels in this width.
+func (a *nv_nativeApp) chipRows(labels []string, w float64) int {
+	rows, cur := 1, 0.0
+	for _, l := range labels {
+		cw := a.measure(l, 12, false) + 22
+		if cur+cw > w && cur > 0 {
+			rows++
+			cur = 0
+		}
+		cur += cw + 6
+	}
+	return rows
+}
+
 func (a *nv_nativeApp) n2settings(s StateJSON, p nv_palette, lw, y0 float64) float64 {
 	const m = 16.0
 	cw := lw - 2*m
@@ -863,10 +999,72 @@ func (a *nv_nativeApp) n2settings(s StateJSON, p nv_palette, lw, y0 float64) flo
 	}
 	y += 136
 
+	// start with Windows: the switch, the delay, the state it starts in, the Start-menu command
+	delayChips := []struct {
+		id, label string
+		sel       bool
+	}{
+		{"delay_0", "0 د", s.StartDelay == 0},
+		{"delay_1", "1 د", s.StartDelay == 1},
+		{"delay_2", "2 د", s.StartDelay == 2},
+		{"delay_5", "5 د", s.StartDelay == 5},
+		{"delay_10", "10 د", s.StartDelay == 10},
+		{"delay_30", "30 د", s.StartDelay == 30},
+		{"dlg_delay", "غير", s.StartDelay != 0 && s.StartDelay != 1 && s.StartDelay != 2 && s.StartDelay != 5 && s.StartDelay != 10 && s.StartDelay != 30},
+	}
+	delayLabels := make([]string, len(delayChips))
+	for i, c := range delayChips {
+		delayLabels[i] = c.label
+	}
+	delayRows := 0
+	if s.AutoStart {
+		delayRows = a.chipRows(delayLabels, cw-32)
+	}
+	startH := 12.0 + 62
+	if s.AutoStart {
+		startH += 26 + float64(delayRows)*34
+	}
+	startH += 26 + 34 // the startup-state label and its chips
+	startH += 8 + 62  // divider and the Start-menu switch
+	if s.StartMenu {
+		startH += 34
+	}
+	a.card(p, m, y, cw, startH)
+	sy := y + 4
+	a.swRow(p, "autoStart", "اشتغل مع النظام", "يفتح لوحده مع ويندوز، في الخلفية من غير نافذة", m, sy, cw)
+	sy += 62
+	if s.AutoStart {
+		a.text("يبدأ بعد (بالدقايق)", m+16, sy+4, cw-32, 20, 12, false, p.mut, 2, "Segoe UI")
+		a.chipRow(p, delayChips, m+16, sy+26, cw-32)
+		sy += 26 + float64(delayRows)*34
+	}
+	a.text("منع السكون أول ما يفتح", m+16, sy+6, cw-32, 20, 12, false, p.mut, 2, "Segoe UI")
+	a.chipRow(p, []struct {
+		id, label string
+		sel       bool
+	}{
+		{"ss_on", "شغال", s.StartState == "on"},
+		{"ss_off", "متوقف", s.StartState == "off"},
+		{"ss_last", "زي آخر مرة", s.StartState == "last"},
+	}, m+16, sy+28, cw-32)
+	sy += 26 + 34
+	a.rr(m+16, sy+4, cw-32, 1, 0, p.line)
+	a.swRow(p, "startMenu", "أمر في قائمة ابدأ", "اختصار في قائمة ابدأ يعمل من غير ما تفتح البرنامج", m, sy+10, cw)
+	sy += 10 + 62
+	if s.StartMenu {
+		a.chipRow(p, []struct {
+			id, label string
+			sel       bool
+		}{
+			{"ma_open", "يفتح البرنامج", s.MenuAction == "open"},
+			{"ma_toggle", "يبدّل منع السكون", s.MenuAction == "toggle"},
+		}, m+16, sy-2, cw-32)
+	}
+	y += startH + 10
+
 	rows := []struct{ id, t, sub string }{
 		{"showElapsed", "عدّاد مدة التشغيل", "يعرض بقاله قد إيه شغال"},
 		{"acOnly", "على الشاحن بس", "يوقف لو فصلت الشاحن"},
-		{"autoStart", "تشغيل مع ويندوز", "يفتح في الخلفية جنب الساعة من غير نافذة"},
 		{"smartSleep", "وضع النوم الذكي", "يقفل منع السكون لوحده في وقت النوم"},
 		{"hoverInfo", "معلومات سريعة جنب الساعة", "نافذة صغيرة تظهر لما تقف على أيقونة الترايه"},
 		{"autoUpdate", "تحديث تلقائي من GitHub", "بيشيّك على نسخة جديدة لوحده"},
@@ -903,6 +1101,23 @@ func (a *nv_nativeApp) n2settings(s StateJSON, p nv_palette, lw, y0 float64) flo
 		a.text(s.UpdateMsg, m+4, y, cw-8, 36, 12, false, p.a, 1, "Segoe UI")
 		y += 40
 	}
+
+	// the two automatic conditions, and the screen/PC split
+	ch := 4.0 + 62*2 + 46 + 62
+	a.card(p, m, y, cw, ch)
+	a.swRow(p, "downloadWatch", "ابقى صاحي طول ما فيه تحميل", "أول ما سرعة النت تهدى يرجع عادي", m, y+4, cw)
+	a.rr(m+16, y+66, cw-32, 1, 0, p.line)
+	a.swRow(p, "watchAlways", "ابقى صاحي طول ما برنامج شغال", "طول ما البرنامج ده مفتوح، منع السكون شغال", m, y+66, cw)
+	if s.WatchAlways {
+		prog := s.WatchProc
+		if prog == "" {
+			prog = "اختار برنامج"
+		}
+		a.chipSized(p, "dlg_watch", prog, m+cw-16-(a.measure(prog, 12, false)+24), y+122, a.measure(prog, 12, false)+24, 28, false)
+	}
+	a.rr(m+16, y+156, cw-32, 1, 0, p.line)
+	a.swRow(p, "allowSysSleep", "سيب الجهاز ينام والشاشة صاحية", "الشاشة تفضل شغالة، والجهاز مسموح له ينام", m, y+162, cw)
+	y += ch + 10
 
 	// hotkey + warning
 	h2 := 214.0
@@ -946,16 +1161,9 @@ func (a *nv_nativeApp) n2settings(s StateJSON, p nv_palette, lw, y0 float64) flo
 func (a *nv_nativeApp) chipSized(p nv_palette, id, label string, x, y, w, h float64, sel bool) {
 	fg := p.txt
 	if sel {
-		a.rrGrad(x, y, w, h, h/2, p.a, p.b, false)
 		fg = p.ink
-	} else {
-		a.rr(x, y, w, h, h/2, p.line)
-		bg := p.chip
-		if a.hover == id {
-			bg = nv_mixc(p.chip, p.a, 0.14)
-		}
-		a.rr(x+1, y+1, w-2, h-2, h/2-1, bg)
 	}
+	a.chipBox(p, id, x, y, w, h, sel)
 	a.text(label, x, y, w, h, 12, sel, fg, 1, "Segoe UI")
 	a.addHit(x, y, w, h, id)
 }
@@ -999,6 +1207,58 @@ func (a *nv_nativeApp) n2look(s StateJSON, p nv_palette, lw, y0 float64) float64
 		a.addHit(x, y+40, tw, 122, "th_"+t.id)
 	}
 	y += 186
+
+	// design language
+	a.card(p, m, y, cw, 214)
+	a.text("السمة", m+16, y+10, cw-32, 22, 14, true, p.txt, 2, "Segoe UI")
+	a.text("شكل البرنامج كله: الحواف والظلال والمساحات", m+16, y+32, cw-32, 18, 11, false, p.mut, 2, "Segoe UI")
+	tileW := (cw - 32 - 10) / 2
+	for i, id := range SkinIDs {
+		col, row := i%2, i/2
+		tx := m + cw - 16 - tileW*float64(col+1) - 10*float64(col)
+		ty := y + 58 + float64(row)*66
+		sel := s.Skin == id
+		spec := skinColors(id, p.light)
+		rr := 18.0
+		switch id {
+		case "material3":
+			rr = 12
+		case "neumorphic":
+			rr = 20
+		case "baseweb":
+			rr = 8
+		}
+		if sel {
+			a.rr(tx-2, ty-2, tileW+4, 60, rr/2+4, p.a)
+		}
+		a.rr(tx, ty, tileW, 56, rr/2, spec.bg)
+		a.rr(tx+8, ty+10, tileW-16, 22, rr/3, spec.card1)
+		a.rrGrad(tx+8, ty+38, tileW*0.42, 7, 3.5, p.a, p.b, false)
+		a.rr(tx+10+tileW*0.42, ty+40, tileW-28-tileW*0.42, 3, 1.5, nv_withAlpha(spec.mut, 0.5))
+		a.text(SkinNames[i], tx, ty+22, tileW, 20, 11.5, sel, spec.txt, 1, "Segoe UI")
+		a.addHit(tx, ty, tileW, 56, "sk_"+id)
+	}
+	y += 224
+
+	// counter style
+	rowsN := (len(CounterIDs) + 1) / 2
+	a.card(p, m, y, cw, 134+float64(rowsN)*36)
+	a.text("شكل العداد", m+16, y+10, cw-32, 22, 14, true, p.txt, 2, "Segoe UI")
+	a.text("العداد اللي بيعد وقت ما الجهاز صاحي", m+16, y+32, cw-32, 18, 11, false, p.mut, 2, "Segoe UI")
+	cv := newCounterView(2*3600+14*60+36, 0.37, "شغال بقاله")
+	a.rr(m+16, y+54, cw-32, counterH+8, 12, nv_withAlpha(p.txt, 0.05))
+	a.drawCounter(cv, s.Counter, p, m+22, y+60, cw-44)
+	cy := y + 134
+	cwid := (cw - 32) / 2
+	for i, id := range CounterIDs {
+		col, row := i%2, i/2
+		bx := m + cw - 16 - cwid*float64(col+1)
+		by := cy + float64(row)*36
+		sel := s.Counter == id
+		lab := id + " · " + CounterNameAr(id)
+		a.chipSized(p, "cnt_"+id, lab, bx+3, by, cwid-6, 28, sel)
+	}
+	y += 144 + float64(rowsN)*36
 
 	a.card(p, m, y, cw, 150)
 	a.text("لون التمييز", m+16, y+10, cw-32, 22, 14, true, p.txt, 2, "Segoe UI")

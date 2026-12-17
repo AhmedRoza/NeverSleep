@@ -11,9 +11,6 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// bootDelay is how long the start-with-Windows launch waits before the app starts.
-const bootDelay = 5 * time.Minute
-
 func hasArg(a string) bool {
 	for _, x := range os.Args[1:] {
 		if x == a {
@@ -61,10 +58,14 @@ func main() {
 		return
 	}
 	if hasArg("--boot") {
-		// Started by "start with Windows": wait five minutes so the PC finishes booting first.
-		// Nothing is shown or running during the wait (no window, no tray icon, no timers).
-		logf("boot start: waiting %v before starting", bootDelay)
-		time.Sleep(bootDelay)
+		// Started by "start with Windows": wait the delay he set in settings (0 = straight
+		// away) so the PC can finish booting first. Nothing is shown or running during the
+		// wait: no window, no tray icon, no timers.
+		delay := LoadSettings(settingsPath()).StartDelay
+		if delay > 0 {
+			logf("boot start: waiting %d minutes before starting", delay)
+			time.Sleep(time.Duration(delay) * time.Minute)
+		}
 	}
 	name, _ := windows.UTF16PtrFromString(`Local\NeverSleepRozaSingle`)
 	// An update restart is launched by the old process just before it quits, so with --relaunch
@@ -81,6 +82,11 @@ func main() {
 		if hasArg("--relaunch") && tries < 50 {
 			time.Sleep(300 * time.Millisecond)
 			continue
+		}
+		if hasArg("--toggle") {
+			// the start-menu command "switch keep-awake": hand it to the copy that is running
+			signalToggle()
+			return
 		}
 		// already running: just bring up its window (unless we were started silently at login)
 		if !hasArg("--background") {
@@ -114,7 +120,12 @@ func main() {
 		setRunKey(true) // keep the start-with-Windows entry pointing at wherever the exe is now
 	}
 	safeGo("updater", updaterLoop)
-	showUIOnStart = !hasArg("--background")
+	if hasArg("--toggle") {
+		// started by the start-menu command while nothing was running: switch keep-awake on
+		// and stay in the tray, no window.
+		eng.Toggle()
+	}
+	showUIOnStart = !hasArg("--background") && !hasArg("--toggle")
 	logf("engine up on port %d, entering tray loop", eng.port)
 	if os.Getenv("NS_DEBUG") != "" {
 		logf("debug token %s", eng.token)

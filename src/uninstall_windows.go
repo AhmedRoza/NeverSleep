@@ -12,7 +12,7 @@ import (
 )
 
 // ownDataFiles are the only files the app ever creates inside NeverSleep-data.
-var ownDataFiles = []string{"settings.json", "settings.json.tmp", "log.txt", "log.txt.old", "stats.txt", ".write-test"}
+var ownDataFiles = []string{"settings.json", "settings.json.tmp", "usage.json", "usage.json.tmp", "log.txt", "log.txt.old", "stats.txt", ".write-test"}
 
 // Uninstall removes everything the app created, then deletes the exe after this process has
 // exited. It only touches: the start-with-Windows value, the NeverSleep-data folder beside the
@@ -35,6 +35,7 @@ func (e *Engine) Uninstall() {
 	e.mu.Unlock()
 	time.Sleep(600 * time.Millisecond)
 	setRunKey(false)
+	removeStartMenuLink()
 	removeOwnData()
 	tipShow(false)
 	trayRemove()

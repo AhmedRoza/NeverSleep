@@ -91,6 +91,8 @@ const (
 	idUpdate         = 7
 	idAddHour        = 8
 	wmRehotkey       = wmApp + 3
+	wmToggle         = wmApp + 4
+	wmShowStats      = wmApp + 5
 	wmHotkey         = 0x0312
 	nifInfo          = 0x10
 	ninBalloonClick  = 0x405
@@ -295,6 +297,10 @@ func tipLines() []string {
 	switch {
 	case st.PausedBattery:
 		out = append(out, "متوقف مؤقتًا (على البطارية)")
+	case st.AutoDown && !st.Active:
+		out = append(out, "شغال · فيه تحميل شغال")
+	case st.AutoProg != "" && !st.Active:
+		out = append(out, "شغال · "+st.AutoProg+" مفتوح")
 	case st.Active && st.EndsAt > 0:
 		out = append(out, "شغال · متبقي "+HumanSpanShort(time.Until(time.Unix(st.EndsAt, 0))))
 	case st.Active && st.ShowElapsed:
@@ -303,6 +309,12 @@ func tipLines() []string {
 		out = append(out, "شغال")
 	default:
 		out = append(out, "متوقف")
+	}
+	if st.AutoDown && st.Active {
+		out = append(out, "وفيه تحميل شغال")
+	}
+	if st.AutoProg != "" && st.Active {
+		out = append(out, "و"+st.AutoProg+" مفتوح")
 	}
 	out = append(out, BatteryLine(st.Battery))
 	if st.SmartOn {
@@ -530,11 +542,15 @@ func trayAdd() {
 
 // tipFor is the classic tooltip, used only when the hover popup is switched off.
 func tipFor(st StateJSON) (string, bool) {
-	on := st.Active && !st.PausedBattery
+	on := (st.Active || st.AutoDown || st.AutoProg != "") && !st.PausedBattery
 	var s string
 	switch {
 	case st.PausedBattery:
 		s = "Never Sleep: متوقف مؤقتًا (على البطارية)"
+	case st.AutoDown && !st.Active:
+		s = "Never Sleep: شغال، فيه تحميل شغال"
+	case st.AutoProg != "" && !st.Active:
+		s = "Never Sleep: شغال، " + st.AutoProg + " مفتوح"
 	case st.Active && st.EndsAt > 0:
 		s = "Never Sleep: شغال، متبقي " + HumanSpanShort(time.Until(time.Unix(st.EndsAt, 0)))
 	case st.Active && st.ShowElapsed:
@@ -644,7 +660,7 @@ func showMenu(hwnd windows.Handle) {
 		ulbl = "⬆ فيه تحديث جديد، شوفه"
 	}
 	pAppendMenu.Call(menu, mfString, idUpdate, uintptr(unsafe.Pointer(u16(ulbl))))
-	pAppendMenu.Call(menu, mfString, idStats, uintptr(unsafe.Pointer(u16("استهلاك الرام والمعالج"))))
+	pAppendMenu.Call(menu, mfString, idStats, uintptr(unsafe.Pointer(u16("الإحصائيات"))))
 	pAppendMenu.Call(menu, mfSeparator, 0, 0)
 	pAppendMenu.Call(menu, mfString, idQuit, uintptr(unsafe.Pointer(u16("إيقاف وخروج"))))
 	var pt point
@@ -663,7 +679,7 @@ func showMenu(hwnd windows.Handle) {
 	case cmd == idAuto:
 		eng.SetFlag("autoStart", !st.AutoStart)
 	case cmd == idStats:
-		go eng.ShowStats()
+		safeGo("show stats", func() { eng.ShowStats() })
 	case cmd == idAddHour:
 		eng.AddHour()
 	case cmd == idUpdate:
@@ -784,6 +800,12 @@ func trayProc(hwnd, m, wp, lp uintptr) (ret uintptr) {
 	case wmShowMain:
 		eng.ShowUI()
 		return 0
+	case wmShowStats:
+		eng.ShowStats()
+		return 0
+	case wmToggle:
+		eng.Toggle()
+		return 0
 	case wmHotkey:
 		if wp == 1 {
 			eng.Toggle()
@@ -862,6 +884,17 @@ func signalRunningInstance() bool {
 		logf("AllowSetForegroundWindow failed")
 	}
 	pPostMessage.Call(h, wmShowMain, 0, 0)
+	return true
+}
+
+// signalToggle asks the running copy to switch keep-awake on or off. The start-menu command
+// and a second launch with --toggle use it.
+func signalToggle() bool {
+	h, _, _ := pFindWindow.Call(uintptr(unsafe.Pointer(u16(trayCls))), 0)
+	if h == 0 {
+		return false
+	}
+	pPostMessage.Call(h, wmToggle, 0, 0)
 	return true
 }
 

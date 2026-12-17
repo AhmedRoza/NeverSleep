@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-const Version = "2027.1.0"
+const Version = "2028.0.0"
 
 // uninstallPassword only guards against an accidental click on the red button.
 const uninstallPassword = "123"
@@ -38,6 +38,19 @@ type Settings struct {
 	WarnMin   int    `json:"warnMin"`   // minutes of warning before a countdown ends; 0 = off
 	WatchProc string `json:"watchProc"` // last program chosen for "awake until it closes"
 	Icon      string `json:"icon"`      // tray and window icon: a..f
+
+	// 2028 round: the four design languages, the counter style, startup behaviour and the
+	// conditions that hold keep-awake on their own.
+	Skin        string `json:"skin"`          // cupertino | material3 | neumorphic | baseweb
+	Counter     string `json:"counter"`       // counter style id, "01".."20"
+	StartDelay  int    `json:"startDelay"`    // minutes to wait after login before starting
+	StartState  string `json:"startState"`    // on | off | last
+	LastActive  bool   `json:"lastActive"`    // keep-awake state when the app last ran (for "last")
+	AllowSysSle bool   `json:"allowSysSleep"` // screen stays on while the PC itself may sleep
+	Download    bool   `json:"downloadWatch"` // stay awake while a download/transfer is running
+	WatchAlways bool   `json:"watchAlways"`   // stay awake whenever WatchProc runs
+	StartMenu   bool   `json:"startMenu"`     // start-menu command installed
+	MenuAction  string `json:"menuAction"`    // open | toggle
 }
 
 const MaxDurationMin = 6000
@@ -48,6 +61,7 @@ func DefaultSettings() Settings {
 		TimerMode: "duration", UntilTime: "05:00",
 		SmartSleep: false, SmartFrom: "23:00", SmartTo: "07:00",
 		HoverInfo: true, Hotkey: "Ctrl+Alt+N", WarnMin: 5, Icon: DefaultIcon,
+		Skin: "cupertino", Counter: "03", StartState: "last", MenuAction: "open",
 	}
 }
 
@@ -99,6 +113,21 @@ func LoadSettings(file string) Settings {
 	}
 	getS("watchProc", ValidProcName, &s.WatchProc)
 	getS("icon", ValidIcon, &s.Icon)
+	getS("skin", ValidSkin, &s.Skin)
+	getS("counter", ValidCounter, &s.Counter)
+	getS("startState", ValidStartState, &s.StartState)
+	getS("menuAction", ValidStartMenuAction, &s.MenuAction)
+	getB("lastActive", &s.LastActive)
+	getB("allowSysSleep", &s.AllowSysSle)
+	getB("downloadWatch", &s.Download)
+	getB("watchAlways", &s.WatchAlways)
+	getB("startMenu", &s.StartMenu)
+	if v, ok := raw["startDelay"]; ok {
+		var f float64
+		if json.Unmarshal(v, &f) == nil && f == float64(int(f)) && ValidStartDelay(int(f)) {
+			s.StartDelay = int(f)
+		}
+	}
 	if v, ok := raw["warnMin"]; ok {
 		var f float64
 		if json.Unmarshal(v, &f) == nil && f == float64(int(f)) && ValidWarn(int(f)) {
@@ -128,9 +157,12 @@ func SaveSettings(file string, s Settings) error {
 }
 
 // Wanted says which power requests should be held.
+// The two are separate on purpose: the screen can be allowed to sleep while the PC stays
+// awake (keepScreen off), or the screen can be held on while the PC itself may sleep
+// (AllowSysSle on). Turning both off means the app holds nothing.
 func Wanted(active bool, s Settings, onBattery bool) (system, display bool) {
 	eff := active && !(s.AcOnly && onBattery)
-	return eff, eff && s.KeepScreenOn
+	return eff && !s.AllowSysSle, eff && s.KeepScreenOn
 }
 
 // NewerVersion reports whether tag (like "v2.1.0") is strictly newer than cur.

@@ -574,6 +574,17 @@ func (a *nv_nativeApp) onState() {
 	if !ok {
 		return
 	}
+	if s.WantPage != "" && s.WantPage != a.page {
+		a.page = s.WantPage
+		a.scroll = 0
+		a.act("/page?p=")
+		if a.page == "stats" {
+			a.mu.Lock()
+			a.x.statsBusy = true
+			a.mu.Unlock()
+			safeGo("stats", a.fetchStats)
+		}
+	}
 	b := func(v bool) float64 {
 		if v {
 			return 1
@@ -585,7 +596,9 @@ func (a *nv_nativeApp) onState() {
 	a.seeded = true
 	a.setTarget("orb", b(s.Active), 380*time.Millisecond, first)
 	for k, v := range map[string]bool{"keepScreen": s.KeepScreen, "showElapsed": s.ShowElapsed, "acOnly": s.AcOnly, "autoStart": s.AutoStart,
-		"smartSleep": s.SmartSleep, "hoverInfo": s.HoverInfo, "autoUpdate": s.AutoUpdate} {
+		"smartSleep": s.SmartSleep, "hoverInfo": s.HoverInfo, "autoUpdate": s.AutoUpdate,
+		"allowSysSleep": s.AllowSysSle, "downloadWatch": s.Download, "watchAlways": s.WatchAlways,
+		"startMenu": s.StartMenu} {
 		a.setTarget("sw_"+k, b(v), d, first)
 	}
 	a.redraw()
@@ -614,6 +627,14 @@ func (a *nv_nativeApp) click(id string) {
 			a.S.HoverInfo = !cur
 		case "autoUpdate":
 			a.S.AutoUpdate = !cur
+		case "allowSysSleep":
+			a.S.AllowSysSle = !cur
+		case "downloadWatch":
+			a.S.Download = !cur
+		case "watchAlways":
+			a.S.WatchAlways = !cur
+		case "startMenu":
+			a.S.StartMenu = !cur
 		}
 		a.mu.Unlock()
 		a.setTarget("sw_"+k, map[bool]float64{true: 0, false: 1}[cur], 200*time.Millisecond, false)
@@ -625,6 +646,12 @@ func (a *nv_nativeApp) click(id string) {
 		if np != a.page {
 			a.page = np
 			a.scroll = 0
+			if np == "stats" {
+				a.mu.Lock()
+				a.x.statsBusy = true
+				a.mu.Unlock()
+				safeGo("stats", a.fetchStats)
+			}
 			a.vals["slide"] = 1
 			delete(a.tweens, "slide")
 			a.setTarget("slide", 0, 260*time.Millisecond, false)
@@ -646,6 +673,14 @@ func (a *nv_nativeApp) click(id string) {
 		flag("hoverInfo", s.HoverInfo)
 	case id == "t_autoUpdate":
 		flag("autoUpdate", s.AutoUpdate)
+	case id == "t_allowSysSleep":
+		flag("allowSysSleep", s.AllowSysSle)
+	case id == "t_downloadWatch":
+		flag("downloadWatch", s.Download)
+	case id == "t_watchAlways":
+		flag("watchAlways", s.WatchAlways)
+	case id == "t_startMenu":
+		flag("startMenu", s.StartMenu)
 	case strings.HasPrefix(id, "dur_"):
 		a.act("/duration?m=" + strings.TrimPrefix(id, "dur_"))
 	case id == "plus1":
@@ -956,6 +991,13 @@ func (a *nv_nativeApp) logo(letter string, x, y, size float64, gray bool) {
 type nv_palette struct {
 	bg, glow, card1, card2, line, txt, mut, a, b, ink, chip, danger, swoff, knob uint32
 	light                                                                        bool
+
+	// design language
+	skin                  string
+	radius, chipRadius    float64
+	border                uint32 // hairline around surfaces; 0 = none
+	flat, shadow, neu     bool
+	toggleStyle, navStyle int
 }
 
 func nv_hslToRGB(h, s, l float64) (uint8, uint8, uint8) {
@@ -1012,52 +1054,6 @@ func nv_rgbToHSL(r, g, b uint8) (float64, float64, float64) {
 		h += 360
 	}
 	return h, s, l
-}
-
-func makePalette(s StateJSON, orb float64) nv_palette {
-	p := nv_palette{}
-	light := s.Theme == "light"
-	p.light = light
-	if light {
-		p.bg, p.glow, p.card1, p.card2 = nv_hexc("#f4f6fc", 1), nv_hexc("#e6ebff", 1), nv_hexc("#ffffff", 1), nv_hexc("#fbfcff", 1)
-		p.line, p.txt, p.mut, p.chip = nv_hexc("#dde2f1", 1), nv_hexc("#161a33", 1), nv_hexc("#6a7096", 1), nv_hexc("#eef1fb", 1)
-		p.swoff, p.knob = nv_hexc("#cfd5e8", 1), nv_hexc("#ffffff", 1)
-	} else {
-		p.bg, p.glow, p.card1, p.card2 = nv_hexc("#000000", 1), nv_hexc("#14162b", 1), nv_hexc("#0b0c14", 1), nv_hexc("#07080e", 1)
-		p.line, p.txt, p.mut, p.chip = nv_hexc("#1d2036", 1), nv_hexc("#eef0ff", 1), nv_hexc("#8b90b5", 1), nv_hexc("#0f1120", 1)
-		p.swoff, p.knob = nv_hexc("#23263d", 1), nv_hexc("#6c7194", 1)
-	}
-	p.danger = nv_hexc("#e8687f", 1)
-	acc := s.Accent
-	if len(acc) != 7 || acc[0] != '#' {
-		acc = "#5fd3bc"
-	}
-	v, _ := strconv.ParseUint(acc[1:], 16, 32)
-	h, sat, l := nv_rgbToHSL(uint8(v>>16), uint8(v>>8), uint8(v))
-	ss := math.Min(sat, 0.5)
-	var ll float64
-	if light {
-		ll = math.Min(l, 0.44)
-	} else {
-		ll = math.Max(0.6, math.Min(l, 0.7))
-	}
-	ar, ag, ab := nv_hslToRGB(h, ss, ll)
-	d := -0.06
-	if light {
-		d = 0.06
-	}
-	br, bg, bb := nv_hslToRGB(h+22, ss, ll+d)
-	onA, onB := nv_argb(ar, ag, ab, 1), nv_argb(br, bg, bb, 1)
-	ink := nv_hexc("#0b1412", 1)
-	if light {
-		ink = nv_hexc("#ffffff", 1)
-	}
-	offA, offB, offInk := nv_hexc("#a3a8b2", 1), nv_hexc("#6e737d", 1), nv_hexc("#0c0d10", 1)
-	if light {
-		offA, offB, offInk = nv_hexc("#4b5160", 1), nv_hexc("#7b8190", 1), nv_hexc("#ffffff", 1)
-	}
-	p.a, p.b, p.ink = nv_mixc(offA, onA, orb), nv_mixc(offB, onB, orb), nv_mixc(offInk, ink, orb)
-	return p
 }
 
 // ---------- text helpers (Arabic, same wording as the old window) ----------
@@ -1159,6 +1155,8 @@ func (a *nv_nativeApp) paint() {
 	var contentH float64
 	if a.page == "settings" {
 		contentH = a.n2settings(s, pal, lw, -a.scroll+slide)
+	} else if a.page == "stats" {
+		contentH = a.n2stats(s, pal, lw, -a.scroll+slide)
 	} else if a.page == "look" {
 		contentH = a.n2look(s, pal, lw, -a.scroll+slide)
 	} else if a.page == "about" {
@@ -1172,7 +1170,10 @@ func (a *nv_nativeApp) paint() {
 	// fixed bottom bar
 	a.rr(0, lh-navH, lw, navH, 0, pal.bg)
 	a.rr(0, lh-navH, lw, 1, 0, pal.line)
-	tabs := []struct{ id, label string }{{"home", "الرئيسية"}, {"settings", "الإعدادات"}, {"look", "المظهر"}, {"about", "Contact"}}
+	tabs := []struct{ id, label string }{
+		{"home", "الرئيسية"}, {"stats", "الإحصائيات"}, {"settings", "الإعدادات"},
+		{"look", "المظهر"}, {"about", "Contact"},
+	}
 	tw := lw / float64(len(tabs))
 	for i, t := range tabs {
 		x := lw - tw*float64(i+1) // right to left
@@ -1180,11 +1181,31 @@ func (a *nv_nativeApp) paint() {
 		col := pal.mut
 		if on {
 			col = pal.a
-			a.rrGrad(x+tw*0.3, lh-navH, tw*0.4, 3, 1.5, pal.a, pal.b, false)
 		} else if a.hover == "nav_"+t.id {
 			col = pal.txt
 		}
-		a.text(t.label, x, lh-navH+8, tw, 40, 13.5, on, col, 1, "Segoe UI")
+		switch pal.navStyle {
+		case 1: // Material: a pill behind the active label
+			if on {
+				a.rr(x+tw/2-30, lh-navH+10, 60, 28, 14, nv_withAlpha(pal.a, 0.20))
+				col = pal.a
+			}
+		case 2: // Neumorphic: a raised tab
+			if on {
+				a.rr(x+tw/2-30, lh-navH+10, 60, 28, 14, nv_mixc(pal.bg, hx("#000000"), 0.5))
+				a.rr(x+tw/2-31, lh-navH+9, 60, 28, 14, nv_mixc(pal.bg, hx("#ffffff"), 0.14))
+				a.rr(x+tw/2-30, lh-navH+10, 60, 27, 13, nv_mixc(pal.card1, pal.a, 0.18))
+			}
+		case 3: // Base Web: a short square underline
+			if on {
+				a.rr(x+tw/2-16, lh-navH+40, 32, 2, 0, pal.a)
+			}
+		default: // Cupertino: the gradient underline
+			if on {
+				a.rrGrad(x+tw*0.3, lh-navH, tw*0.4, 3, 1.5, pal.a, pal.b, false)
+			}
+		}
+		a.text(t.label, x, lh-navH+8, tw, 40, 12.5, on, col, 1, "Segoe UI")
 		a.hits = append(a.hits, nv_hit{x * a.sc, (lh - navH) * a.sc, (x + tw) * a.sc, lh * a.sc, "nav_" + t.id})
 	}
 	a.n2drawModal(pal, lw, lh)
@@ -1202,39 +1223,115 @@ func (a *nv_nativeApp) addHit(x, y, w, h float64, id string) {
 	a.hits = append(a.hits, nv_hit{x * s, y * s, (x + w) * s, (y + h) * s, id})
 }
 
+// card draws a surface in the current design language: a graded glass card for Cupertino,
+// a flat tonal one for Material, a raised one on the same colour for Neumorphic, and a
+// hairline-outlined flat one for Base Web.
 func (a *nv_nativeApp) card(p nv_palette, x, y, w, h float64) {
-	a.rr(x, y, w, h, 18, p.line)
-	a.rrGrad(x+1, y+1, w-2, h-2, 17, p.card1, p.card2, true)
+	r := p.radius
+	if p.neu {
+		lightC := nv_mixc(p.bg, hx("#ffffff"), 0.16)
+		darkC := nv_mixc(p.bg, hx("#000000"), 0.55)
+		if p.light {
+			lightC = hx("#ffffff")
+			darkC = nv_mixc(p.bg, hx("#8d97ab"), 0.55)
+		}
+		a.rr(x+2, y+2, w, h, r, darkC)
+		a.rr(x-1, y-1, w+1, h+1, r+1, lightC)
+		a.rr(x, y, w, h, r, p.card1)
+		return
+	}
+	if p.shadow {
+		a.rr(x+1, y+3, w, h, r, nv_withAlpha(p.bg, 0.55))
+		a.rr(x+0.5, y+1.5, w, h, r, nv_withAlpha(p.bg, 0.35))
+	}
+	if p.border != 0 {
+		a.rr(x, y, w, h, r, p.border)
+		a.rr(x+1, y+1, w-2, h-2, r-1, p.card1)
+		if !p.flat {
+			a.rrGrad(x+1, y+1, w-2, h-2, r-1, p.card1, p.card2, true)
+		}
+		return
+	}
+	a.rr(x, y, w, h, r, p.line)
+	if p.flat {
+		a.rr(x+1, y+1, w-2, h-2, r-1, p.card1)
+	} else {
+		a.rrGrad(x+1, y+1, w-2, h-2, r-1, p.card1, p.card2, true)
+	}
 }
 
 func (a *nv_nativeApp) toggle(p nv_palette, id string, x, y float64) {
 	t := a.val("sw_" + id)
-	track := nv_mixc(p.swoff, p.a, t)
-	a.rr(x, y, 46, 26, 13, track)
-	if t > 0.5 {
-		a.rrGrad(x, y, 46, 26, 13, nv_withAlpha(p.a, 1), nv_withAlpha(p.b, 1), false)
-		a.rr(x, y, 46, 26, 13, nv_withAlpha(track, 1-(t-0.5)*2))
+	switch p.toggleStyle {
+	case 1: // Material: outlined when off, filled when on, wide knob
+		track := nv_mixc(p.card1, p.a, t)
+		a.rr(x, y, 46, 26, 13, nv_mixc(p.swoff, p.a, t))
+		a.rr(x+1.4, y+1.4, 43.2, 23.2, 11.6, track)
+		kx := x + 13 + 20*t
+		a.circle(kx, y+14.5, 9.5, nv_withAlpha(p.bg, 0.25))
+		a.circle(kx, y+13, 9.5, p.knob)
+	case 2: // Neumorphic: an inset track with a raised knob
+		a.rr(x, y, 46, 26, 13, nv_mixc(p.bg, hx("#000000"), 0.28))
+		a.rr(x+1, y+1, 44, 24, 12, nv_mixc(p.bg, hx("#ffffff"), 0.05))
+		a.rr(x+2, y+2, 42, 22, 11, nv_mixc(p.card1, p.a, t*0.85))
+		kx := x + 13 + 20*t
+		a.circle(kx+1, y+14, 9.5, nv_withAlpha(p.bg, 0.55))
+		a.circle(kx, y+13, 9.5, nv_mixc(p.knob, p.ink, t))
+		a.circle(kx-1.5, y+11, 5, nv_withAlpha(hx("#ffffff"), 0.12))
+	case 3: // Base Web: small and squared off
+		bx, bw := x+3, 40.0
+		a.rr(bx, y+3, bw, 20, 4, nv_mixc(p.swoff, p.a, t))
+		a.rr(bx+1, y+4, bw-2, 18, 3, nv_mixc(p.chip, p.a, t))
+		a.rr(bx+2+22*t, y+6, 14, 16, 3, p.knob)
+	default: // Cupertino
+		track := nv_mixc(p.swoff, p.a, t)
+		a.rr(x, y, 46, 26, 13, track)
+		if t > 0.5 {
+			a.rrGrad(x, y, 46, 26, 13, nv_withAlpha(p.a, 1), nv_withAlpha(p.b, 1), false)
+			a.rr(x, y, 46, 26, 13, nv_withAlpha(track, 1-(t-0.5)*2))
+		}
+		kc := nv_mixc(p.knob, nv_hexc("#ffffff", 1), t)
+		a.circle(x+13+20*t, y+13, 10, kc)
 	}
-	kc := nv_mixc(p.knob, nv_hexc("#ffffff", 1), t)
-	a.circle(x+13+20*t, y+13, 10, kc)
 	a.addHit(x-6, y-6, 58, 38, "t_"+id)
+}
+
+// chipBox paints the shape of a chip in the current design language.
+func (a *nv_nativeApp) chipBox(p nv_palette, id string, x, y, w, h float64, sel bool) {
+	r := p.chipRadius
+	if sel {
+		if p.flat {
+			a.rr(x, y, w, h, r, p.a)
+		} else {
+			a.rrGrad(x, y, w, h, r, p.a, p.b, false)
+		}
+		return
+	}
+	fill := p.chip
+	if a.hover == id {
+		fill = nv_mixc(p.chip, p.a, 0.14)
+	}
+	switch {
+	case p.neu:
+		a.rr(x+1.5, y+1.5, w, h, r, nv_mixc(p.bg, hx("#000000"), 0.5))
+		a.rr(x-0.5, y-0.5, w+1, h+1, r+1, nv_mixc(p.bg, hx("#ffffff"), 0.10))
+		a.rr(x, y, w, h, r, fill)
+	case p.border != 0:
+		a.rr(x, y, w, h, r, p.line)
+		a.rr(x+1, y+1, w-2, h-2, r-1, fill)
+	default:
+		a.rr(x, y, w, h, r, p.line)
+		a.rr(x+1, y+1, w-2, h-2, r-1, fill)
+	}
 }
 
 func (a *nv_nativeApp) chip(p nv_palette, id, label string, x, y float64, sel bool) float64 {
 	w := a.measure(label, 13, false) + 26
-	bg, fg := p.chip, p.txt
+	fg := p.txt
 	if sel {
-		a.rrGrad(x, y, w, 32, 16, p.a, p.b, false)
 		fg = p.ink
-	} else {
-		a.rr(x, y, w, 32, 16, p.line)
-		bgc := p.chip
-		if a.hover == id {
-			bgc = nv_mixc(p.chip, p.a, 0.14)
-		}
-		a.rr(x+1, y+1, w-2, 30, 15, bgc)
-		_ = bg
 	}
+	a.chipBox(p, id, x, y, w, 32, sel)
 	a.text(label, x, y, w, 32, 13, sel, fg, 1, "Segoe UI")
 	a.addHit(x, y, w, 32, id)
 	return w
@@ -1265,7 +1362,43 @@ func (a *nv_nativeApp) drawHome(s StateJSON, p nv_palette, lw, y0 float64) float
 	}
 
 	// hero card
-	hh := 296.0
+	now := float64(time.Now().Unix())
+	awake := (s.Active || s.AutoDown || s.AutoProg != "") && !s.PausedBattery
+	var cv counterView
+	haveCounter := false
+	if awake {
+		var secs int64
+		prog := 0.0
+		lbl := ""
+		if s.EndsAt > 0 {
+			left := float64(s.EndsAt) - now
+			secs = int64(math.Max(0, left))
+			lbl = "المتبقي"
+			if s.StartedAt > 0 && s.EndsAt > s.StartedAt {
+				total := float64(s.EndsAt - s.StartedAt)
+				if total > 0 {
+					prog = 1 - left/total
+				}
+			}
+		} else if s.ShowElapsed {
+			since := s.StartedAt
+			if s.AwakeSince > 0 {
+				since = s.AwakeSince
+			}
+			el := now - float64(since)
+			if el < 0 {
+				el = 0
+			}
+			secs = int64(el)
+			lbl = "شغال بقاله"
+			prog = math.Mod(el, 6*3600) / (6 * 3600) // a six-hour lap, like the mockups
+		}
+		if lbl != "" {
+			cv = newCounterView(secs, prog, lbl)
+			haveCounter = true
+		}
+	}
+	hh := heroCardHeight(haveCounter)
 	a.card(p, m, y, cw, hh)
 	orb := a.val("orb")
 	cx, cy, r := lw/2, y+88, 56.0
@@ -1296,20 +1429,23 @@ func (a *nv_nativeApp) drawHome(s StateJSON, p nv_palette, lw, y0 float64) float
 	switch {
 	case s.PausedBattery:
 		st = "متوقف مؤقتًا (على البطارية)"
-	case !s.Active && s.SmartPaused:
+	case !awake && s.SmartPaused:
 		st = "متوقف تلقائيًا (وضع النوم)"
-	case s.Active && s.KeepScreen:
+	case awake && s.KeepScreen && !s.AllowSysSle:
 		st = "شغال: اللابتوب والشاشة صاحيين"
-	case s.Active:
+	case awake && s.KeepScreen:
+		st = "شغال: الشاشة صاحية، والجهاز مسموح ينام"
+	case awake && s.AllowSysSle:
+		st = "شغال: الشاشة والجهاز مسموح يناموا"
+	case awake:
 		st = "شغال: اللابتوب صاحي"
 	}
 	stc := p.txt
-	if s.Active && !s.PausedBattery {
+	if awake {
 		stc = p.a
 	}
-	a.text(st, m, y+160, cw, 24, 16, true, stc, 1, "Segoe UI")
+	a.text(st, m, y+heroStatusY, cw, 24, 16, true, stc, 1, "Segoe UI")
 	sub := ""
-	now := float64(time.Now().Unix())
 	if s.Active {
 		if s.EndsAt > 0 {
 			sub = "بيقفل الساعة " + nv_clock12(s.EndsAt)
@@ -1317,28 +1453,33 @@ func (a *nv_nativeApp) drawHome(s StateJSON, p nv_palette, lw, y0 float64) float
 	} else if s.SmartPaused {
 		sub = "وضع النوم قفله لحد " + nv_clk12(s.SmartTo)
 	}
-	a.text(sub, m, y+184, cw, 18, 12, false, p.mut, 1, "Segoe UI")
-	if s.Active && !s.PausedBattery {
-		lbl, val := "", ""
-		if s.EndsAt > 0 {
-			lbl, val = "المتبقي", nv_fmtHMS(float64(s.EndsAt)-now)
-		} else if s.ShowElapsed {
-			lbl, val = "شغال بقاله", nv_fmtHMS(now-float64(s.StartedAt))
+	a.text(sub, m, y+heroSubY, cw, 18, 12, false, p.mut, 1, "Segoe UI")
+	if haveCounter {
+		// what is holding keep-awake, in the corner above the counter
+		why := ""
+		if s.AutoProg != "" {
+			why = "بسبب " + s.AutoProg
 		}
-		if lbl != "" {
-			pw := a.measure(lbl, 13, false) + a.measure(val, 14, true) + 44
-			px := (lw - pw) / 2
-			a.dyn(px, y+208, pw, 30)
-			a.rr(px, y+208, pw, 30, 15, nv_withAlpha(p.a, 0.16))
-			a.text(val, px+14, y+208, a.measure(val, 14, true)+6, 30, 14, true, p.a, 0, "Segoe UI")
-			a.text(lbl, px+pw-14-a.measure(lbl, 13, false)-6, y+208, a.measure(lbl, 13, false)+8, 30, 13, false, p.a, 0, "Segoe UI")
+		if s.AutoDown {
+			if why != "" {
+				why += " + تحميل"
+			} else {
+				why = "بسبب تحميل شغال"
+			}
 		}
+		if why == "" {
+			why = cv.label
+		}
+		a.text(why, m+16, y+heroWhyY, cw-32, 16, 10.5, false, p.mut, 1, "Segoe UI")
+		a.dyn(m+6, y+heroCounterY-4, cw-12, counterH+8)
+		a.drawCounter(cv, s.Counter, p, m+8, y+heroCounterY, cw-16)
 	}
 	// screen row
-	a.rr(m+16, y+246, cw-32, 1, 0, p.line)
-	a.text("الشاشة صاحية", m+76, y+252, cw-92, 20, 14, true, p.txt, 2, "Segoe UI")
-	a.text("تفضل الشاشة شغالة", m+76, y+270, cw-92, 18, 11.5, false, p.mut, 2, "Segoe UI")
-	a.toggle(p, "keepScreen", m+18, y+257)
+	rowY := y + heroRowY(haveCounter)
+	a.rr(m+16, rowY, cw-32, 1, 0, p.line)
+	a.text("الشاشة صاحية", m+76, rowY+6, cw-92, 20, 14, true, p.txt, 2, "Segoe UI")
+	a.text("تفضل الشاشة شغالة", m+76, rowY+24, cw-92, 18, 11.5, false, p.mut, 2, "Segoe UI")
+	a.toggle(p, "keepScreen", m+18, rowY+11)
 	y += hh + 10
 
 	// countdown warning
@@ -1486,8 +1627,15 @@ func (a *nv_nativeApp) button(p nv_palette, id, label string, x, y, w float64, d
 			bg = nv_mixc(p.card1, p.danger, 0.12)
 		}
 	}
-	a.rr(x, y, w, 44, 14, border)
-	a.rr(x+1, y+1, w-2, 42, 13, bg)
+	br := p.radius - 4
+	if br < 4 {
+		br = 4
+	}
+	if br > 14 {
+		br = 14
+	}
+	a.rr(x, y, w, 44, br, border)
+	a.rr(x+1, y+1, w-2, 42, br-1, bg)
 	a.text(label, x, y, w, 44, 13.5, true, fg, 1, "Segoe UI")
 	a.addHit(x, y, w, 44, id)
 }
@@ -1554,7 +1702,7 @@ func stateKey(s StateJSON) string {
 
 // needTick says whether the 1 s timer has anything to repaint: only the Home page has a clock.
 func (a *nv_nativeApp) needTick() bool {
-	if a.page != "home" || a.x.mod != nil {
+	if a.x.mod != nil {
 		return false
 	}
 	s, ok := a.snapshot()
@@ -1562,8 +1710,15 @@ func (a *nv_nativeApp) needTick() bool {
 		return false
 	}
 	a.x.tick++
-	if s.Active && !s.PausedBattery && (s.EndsAt > 0 || s.ShowElapsed) {
-		return true
+	awake := (s.Active || s.AutoDown || s.AutoProg != "") && !s.PausedBattery
+	if a.page == "stats" {
+		return a.x.tick%5 == 0 // the current run and the machine lines move slowly
+	}
+	if a.page != "home" {
+		return false
+	}
+	if awake && (s.EndsAt > 0 || s.ShowElapsed) {
+		return true // the counter has to move every second
 	}
 	return a.x.tick%30 == 0 // uptime and battery text change slowly
 }

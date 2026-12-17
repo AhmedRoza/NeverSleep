@@ -56,6 +56,15 @@ type Engine struct {
 	uiCmd       *exec.Cmd
 	watchName   string // non-empty: awake until this program closes
 	warned      bool   // the "ends soon" warning was already shown for the current countdown
+
+	// 2028 round: conditions that hold keep-awake on their own, and the usage history.
+	det       TransferDetector // download / file-transfer detection
+	autoDown  bool             // a transfer is running right now
+	autoProg  string           // the watched program is running right now
+	awakeFrom time.Time        // when keep-awake last became effective (for the statistics)
+	usage     UsageStats
+	usageSave time.Time
+	wantPage  string // page the window should switch to ("stats" from the tray menu)
 }
 
 var eng *Engine
@@ -63,6 +72,23 @@ var eng *Engine
 func newEngine() *Engine {
 	e := &Engine{s: LoadSettings(settingsPath()), powerCh: make(chan [2]bool, 4), wake: make(chan struct{}, 1)}
 	e.smartIn = e.s.SmartSleep && InWindow(time.Now(), e.s.SmartFrom, e.s.SmartTo)
+	e.usage = LoadUsage(usagePath())
+	// Startup state: on, off, or whatever it was when the app last ran.
+	if ShouldStartAwake(e.s.StartState, e.s.LastActive) && !e.smartIn {
+		e.active = true
+		e.startedAt = time.Now()
+		e.endsAt = e.endForLocked(e.startedAt)
+		e.awakeFrom = e.startedAt
+		logf("startup state: awake (mode %s)", e.s.StartState)
+	}
+	if e.s.Download {
+		resetNetSample()
+	}
+	if e.s.StartMenu && !startMenuInstalled() {
+		// the shortcut was deleted by hand: put it back, quietly. Re-writing it on every
+		// launch would mean starting PowerShell at every login for nothing.
+		safeGo("startmenu", e.applyStartMenu)
+	}
 	safeGo("powerWorker", e.powerWorker)
 	safeGo("loop", e.loop)
 	return e
@@ -162,7 +188,7 @@ func (e *Engine) powerWorker() {
 }
 
 func (e *Engine) applyPowerLocked() {
-	sys, disp := Wanted(e.active, e.s, !readBattery().OnAC)
+	sys, disp := Wanted(e.awakeLocked(), e.s, !readBattery().OnAC)
 	select {
 	case e.powerCh <- [2]bool{sys, disp}:
 	default:
@@ -177,19 +203,22 @@ func (e *Engine) applyPowerLocked() {
 	}
 }
 
-// loop is the only timer in the app. It sleeps 20 s while idle and wakes exactly when a
-// countdown ends, so a switched-off app costs almost nothing.
+// loop is the only timer in the app. It sleeps 20 s while idle, 10 s while a program is
+// being watched, 3 s while the transfer condition is on, and wakes exactly when a countdown
+// ends or a sleep window opens, so a switched-off app costs almost nothing.
 func (e *Engine) loop() {
 	for {
 		e.mu.Lock()
 		active, ends := e.active, e.endsAt
+		watching, warn, warned := e.watchName != "" || (e.s.WatchAlways && e.s.WatchProc != ""), e.s.WarnMin, e.warned
+		dl, smart := e.s.Download, e.s.SmartSleep
 		e.mu.Unlock()
 		d := 20 * time.Second
-		e.mu.Lock()
-		watching, warn, warned := e.watchName != "", e.s.WarnMin, e.warned
-		e.mu.Unlock()
 		if watching {
-			d = 10 * time.Second // only while "awake until a program closes" is running
+			d = 10 * time.Second // the watched program has to be noticed when it closes
+		}
+		if dl {
+			d = 3 * time.Second // the network counters need a steady pace to mean anything
 		}
 		if active && !ends.IsZero() {
 			next := ends
@@ -205,6 +234,27 @@ func (e *Engine) loop() {
 				d = 250 * time.Millisecond
 			}
 		}
+		// Do not sleep past the next sleep-window edge: the window has to switch on time.
+		if smart {
+			var edge time.Time
+			if InWindow(time.Now(), e.s.SmartFrom, e.s.SmartTo) {
+				if t, ok := WindowEnd(time.Now(), e.s.SmartFrom, e.s.SmartTo); ok {
+					edge = t
+				}
+			} else if t, ok := NextClock(time.Now(), e.s.SmartFrom); ok {
+				edge = t
+			}
+			if !edge.IsZero() {
+				if t := time.Until(edge) + 200*time.Millisecond; t > 0 && t < d {
+					d = t
+				}
+			}
+		}
+		// A slow heartbeat: it flushes the statistics of a long run and keeps the tooltip
+		// honest, at ten wakes an hour at worst.
+		if d > 10*time.Minute {
+			d = 10 * time.Minute
+		}
 		select {
 		case <-time.After(d):
 		case <-e.wake:
@@ -214,20 +264,52 @@ func (e *Engine) loop() {
 	}
 }
 
-// tick applies the clock: smart-sleep window, countdown end, power requests.
+// awakeLocked is keep-awake in effect: the manual switch, or a condition holding it.
+func (e *Engine) awakeLocked() bool {
+	return e.active || e.autoDown || e.autoProg != ""
+}
+
+// conditions reads the two automatic reasons. They make system calls, so they run outside
+// the engine lock; the results are stored under it by tick.
+func (e *Engine) conditions() (down bool, prog string) {
+	e.mu.Lock()
+	dlOn, alwaysOn, wp := e.s.Download, e.s.WatchAlways, e.s.WatchProc
+	e.mu.Unlock()
+	if dlOn {
+		if bps := netRateBps(); bps >= 0 {
+			down = e.det.Sample(bps)
+		} else {
+			down = e.det.Running()
+		}
+	} else {
+		e.det.Reset()
+	}
+	if alwaysOn && wp != "" && processRunning(wp) {
+		prog = wp
+	}
+	return down, prog
+}
+
+// tick applies the clock: conditions, smart-sleep window, countdown end, power requests,
+// and the awake-time history.
 func (e *Engine) tick() {
 	now := time.Now()
+	down, prog := e.conditions()
 	e.mu.Lock()
 	in := e.s.SmartSleep && InWindow(now, e.s.SmartFrom, e.s.SmartTo)
 	if in && !e.smartIn && e.active {
 		e.active = false
 		e.endsAt = time.Time{}
 		e.smartPaused = true
+		e.s.LastActive = false
+		e.save()
 	}
 	e.smartIn = in
 	if e.active && !e.endsAt.IsZero() && !now.Before(e.endsAt) {
 		e.active = false
 		e.endsAt = time.Time{}
+		e.s.LastActive = false
+		e.save()
 	}
 	if e.watchName != "" {
 		if !e.active {
@@ -236,7 +318,21 @@ func (e *Engine) tick() {
 			logf("watched program %s closed: stopping", e.watchName)
 			e.active = false
 			e.watchName = ""
+			e.s.LastActive = false
+			e.save()
 		}
+	}
+	e.autoDown, e.autoProg = down, prog
+	awake := e.awakeLocked()
+	if awake && e.awakeFrom.IsZero() {
+		e.awakeFrom = now
+	}
+	if !awake && !e.awakeFrom.IsZero() {
+		e.usage.AddRun(int64(now.Sub(e.awakeFrom).Seconds()), e.awakeFrom.Format("2006-01-02"))
+		e.awakeFrom = time.Time{}
+		e.saveUsageLocked(now)
+	} else if awake && now.Sub(e.usageSave) > 10*time.Minute {
+		e.saveUsageLocked(now) // a long run is flushed as it goes, so a crash loses minutes
 	}
 	warn := false
 	if e.active && !e.endsAt.IsZero() && e.s.WarnMin > 0 && !e.warned {
@@ -268,6 +364,16 @@ func (e *Engine) save() {
 	_ = SaveSettings(settingsPath(), e.s)
 }
 
+// saveUsageLocked writes the awake-time history. Called with the engine lock held, and only
+// when a run ends or every ten minutes, so it never gets in the way.
+func (e *Engine) saveUsageLocked(now time.Time) {
+	if uninstalling {
+		return
+	}
+	e.usageSave = now
+	_ = SaveUsage(usagePath(), e.usage)
+}
+
 // endForLocked is when a start should end: the until-clock if that mode is on, else the duration.
 func (e *Engine) endForLocked(now time.Time) time.Time {
 	if e.s.TimerMode == "until" {
@@ -296,6 +402,8 @@ func (e *Engine) Toggle() {
 			e.endsAt = e.endForLocked(e.startedAt)
 		}
 		logf("toggle: active=%v", e.active)
+		e.s.LastActive = e.active
+		e.save()
 		e.applyPowerLocked()
 	}()
 	trayRefresh() // runs in the background: Explorer can be slow, the window must not wait for it
@@ -310,6 +418,7 @@ func (e *Engine) SetDuration(m int) {
 	e.s.TimerMode = "duration"
 	e.smartPaused = false
 	e.warned = false
+	e.s.LastActive = e.active
 	if e.active {
 		e.watchName = ""
 		if m > 0 {
@@ -340,6 +449,7 @@ func (e *Engine) SetUntil(clock string) bool {
 	e.smartPaused = false
 	e.watchName, e.warned = "", false
 	e.active = true
+	e.s.LastActive = true
 	e.startedAt = now
 	e.endsAt = end
 	e.save()
@@ -381,6 +491,7 @@ func (e *Engine) StartWatch(name string) string {
 	e.warned = false
 	e.smartPaused = false
 	e.active = true
+	e.s.LastActive = true
 	e.startedAt = time.Now()
 	e.endsAt = time.Time{}
 	e.save()
@@ -423,6 +534,23 @@ func (e *Engine) SetPref(k, v string) {
 	case k == "smartTo" && ValidClock(v):
 		e.s.SmartTo = v
 		e.smartIn = e.s.SmartSleep && InWindow(time.Now(), e.s.SmartFrom, e.s.SmartTo)
+	case k == "skin" && ValidSkin(v):
+		e.s.Skin = v
+	case k == "counter" && ValidCounter(v):
+		e.s.Counter = v
+	case k == "startState" && ValidStartState(v):
+		e.s.StartState = v
+	case k == "menuAction" && ValidStartMenuAction(v):
+		e.s.MenuAction = v
+		if e.s.StartMenu {
+			safeGo("startmenu", e.applyStartMenu)
+		}
+	case k == "startDelay":
+		if n, err := strconv.Atoi(v); err == nil && ValidStartDelay(n) {
+			e.s.StartDelay = n
+		}
+	case k == "watchProc" && ValidProcName(v):
+		e.s.WatchProc = NormProcName(v)
 	}
 	e.save()
 	e.mu.Unlock()
@@ -451,6 +579,23 @@ func (e *Engine) SetFlag(k string, v bool) {
 		}
 	case "hoverInfo":
 		e.s.HoverInfo = v
+	case "allowSysSleep":
+		e.s.AllowSysSle = v
+	case "downloadWatch":
+		e.s.Download = v
+		e.det.Reset()
+		resetNetSample()
+		if !v {
+			e.autoDown = false
+		}
+	case "watchAlways":
+		e.s.WatchAlways = v
+		if !v {
+			e.autoProg = ""
+		}
+	case "startMenu":
+		e.s.StartMenu = v
+		safeGo("startmenu", e.applyStartMenu)
 	}
 	e.save()
 	e.applyPowerLocked()
@@ -519,6 +664,25 @@ type StateJSON struct {
 	Watch         string      `json:"watch"`
 	WatchProc     string      `json:"watchProc"`
 	Icon          string      `json:"icon"`
+
+	// 2028 round
+	Skin        string `json:"skin"`
+	Counter     string `json:"counter"`
+	StartDelay  int    `json:"startDelay"`
+	StartState  string `json:"startState"`
+	AllowSysSle bool   `json:"allowSysSleep"`
+	Download    bool   `json:"downloadWatch"`
+	WatchAlways bool   `json:"watchAlways"`
+	StartMenu   bool   `json:"startMenu"`
+	MenuAction  string `json:"menuAction"`
+	AutoDown    bool   `json:"autoDown"`
+	AutoProg    string `json:"autoProg"`
+	AwakeSince  int64  `json:"awakeSince"`
+	TotalAwake  int64  `json:"totalAwake"`
+	Runs        int    `json:"runs"`
+	Longest     int64  `json:"longest"`
+	TodaySecs   int64  `json:"todaySecs"`
+	WantPage    string `json:"wantPage"`
 }
 
 func (e *Engine) Snapshot() StateJSON {
@@ -528,12 +692,21 @@ func (e *Engine) Snapshot() StateJSON {
 	st := StateJSON{Active: e.active, KeepScreen: e.s.KeepScreenOn, ShowElapsed: e.s.ShowElapsed, AcOnly: e.s.AcOnly,
 		AutoStart: e.s.AutoStart, AutoUpdate: e.s.AutoUpdate, DurationMin: e.s.DurationMinutes, Version: Version,
 		Theme: e.s.Theme, Accent: e.s.Accent, UpdateMsg: e.updateMsg,
-		PausedBattery: e.active && e.s.AcOnly && !bat.OnAC,
+		PausedBattery: e.awakeLocked() && e.s.AcOnly && !bat.OnAC,
 		Battery:       bat, UptimeSecs: uptimeSeconds(),
 		TimerMode: e.s.TimerMode, UntilTime: e.s.UntilTime,
 		SmartSleep: e.s.SmartSleep, SmartFrom: e.s.SmartFrom, SmartTo: e.s.SmartTo,
 		SmartOn: e.smartIn, SmartPaused: e.smartPaused, HoverInfo: e.s.HoverInfo,
-		Hotkey: e.s.Hotkey, HotkeyOK: hotkeyRegistered.Load(), WarnMin: e.s.WarnMin, Watch: e.watchName, WatchProc: e.s.WatchProc, Icon: e.s.Icon}
+		Hotkey: e.s.Hotkey, HotkeyOK: hotkeyRegistered.Load(), WarnMin: e.s.WarnMin, Watch: e.watchName, WatchProc: e.s.WatchProc, Icon: e.s.Icon,
+		Skin: e.s.Skin, Counter: e.s.Counter, StartDelay: e.s.StartDelay, StartState: e.s.StartState,
+		AllowSysSle: e.s.AllowSysSle, Download: e.s.Download, WatchAlways: e.s.WatchAlways,
+		StartMenu: e.s.StartMenu, MenuAction: e.s.MenuAction,
+		AutoDown: e.autoDown, AutoProg: e.autoProg,
+		TotalAwake: e.usage.TotalAwake, Runs: e.usage.Runs, Longest: e.usage.Longest,
+		TodaySecs: e.usage.Day(TodayKey(time.Now())), WantPage: e.wantPage}
+	if !e.awakeFrom.IsZero() {
+		st.AwakeSince = e.awakeFrom.Unix()
+	}
 	if e.active {
 		st.StartedAt = e.startedAt.Unix()
 		if !e.endsAt.IsZero() {
@@ -565,6 +738,13 @@ func (e *Engine) Quit() {
 	case e.powerCh <- [2]bool{false, false}:
 	default:
 	}
+	e.mu.Lock()
+	if !e.awakeFrom.IsZero() {
+		e.usage.AddRun(int64(time.Since(e.awakeFrom).Seconds()), TodayKey(e.awakeFrom))
+		e.awakeFrom = time.Time{}
+	}
+	e.saveUsageLocked(time.Now())
+	e.mu.Unlock()
 	time.Sleep(300 * time.Millisecond)
 	tipShow(false)
 	trayRemove()
@@ -650,7 +830,8 @@ func (e *Engine) serve() error {
 	mux.HandleFunc("/flag", auth(func(w http.ResponseWriter, r *http.Request) {
 		k := r.URL.Query().Get("k")
 		switch k {
-		case "keepScreen", "acOnly", "showElapsed", "autoUpdate", "autoStart", "smartSleep", "hoverInfo":
+		case "keepScreen", "acOnly", "showElapsed", "autoUpdate", "autoStart", "smartSleep", "hoverInfo",
+			"allowSysSleep", "downloadWatch", "watchAlways", "startMenu":
 			e.SetFlag(k, r.URL.Query().Get("v") == "1")
 		}
 		w.Write([]byte("ok"))
@@ -667,6 +848,15 @@ func (e *Engine) serve() error {
 		}
 		w.Write([]byte("ok"))
 		safeGo("uninstall", e.Uninstall)
+	}))
+	mux.HandleFunc("/page", auth(func(w http.ResponseWriter, r *http.Request) {
+		e.mu.Lock()
+		e.wantPage = r.URL.Query().Get("p")
+		e.mu.Unlock()
+		w.Write([]byte("ok"))
+	}))
+	mux.HandleFunc("/stats", auth(func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(e.StatsSnapshot())
 	}))
 	mux.HandleFunc("/quit", auth(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")); go e.Quit() }))
 	safeGo("http", func() { logf("http serve ended: %v", http.Serve(ln, mux)) })

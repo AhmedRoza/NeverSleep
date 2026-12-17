@@ -5,7 +5,6 @@ package main
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -16,13 +15,13 @@ import (
 
 // Process numbers are only collected when someone asks for them: nothing here runs on a timer.
 type procStats struct {
-	Label    string
-	PID      uint32
-	WorkMB   float64
-	PrivMB   float64
-	CPUSecs  float64
-	CPUPct   float64 // average over the process lifetime
-	LifeSecs float64
+	Label    string  `json:"label"`
+	PID      uint32  `json:"pid"`
+	WorkMB   float64 `json:"workMB"`
+	PrivMB   float64 `json:"privMB"`
+	CPUSecs  float64 `json:"cpuSecs"`
+	CPUPct   float64 `json:"cpuPct"` // average over the process lifetime
+	LifeSecs float64 `json:"lifeSecs"`
 }
 
 type fileTime struct {
@@ -196,13 +195,60 @@ func statsText(list []procStats) string {
 	return b.String()
 }
 
-// ShowStats writes the numbers next to the settings file and shows them in a message box.
+// StatsJSON is what the Statistics section draws: the awake-time history, the current run,
+// the machine state, and the app's own memory and processor use.
+type StatsJSON struct {
+	Version    string      `json:"version"`
+	TotalAwake int64       `json:"totalAwake"`
+	Runs       int         `json:"runs"`
+	Longest    int64       `json:"longest"`
+	FirstDay   string      `json:"firstDay"`
+	LastDay    string      `json:"lastDay"`
+	TodaySecs  int64       `json:"todaySecs"`
+	CurrentRun int64       `json:"currentRun"`
+	Awake      bool        `json:"awake"`
+	UptimeSecs int64       `json:"uptimeSecs"`
+	Battery    BatteryInfo `json:"battery"`
+	Procs      []procStats `json:"procs"`
+	Days       []dayBar    `json:"days"`
+}
+
+type dayBar struct {
+	Day   string `json:"day"`
+	Label string `json:"label"`
+	Secs  int64  `json:"secs"`
+}
+
+// StatsSnapshot collects the numbers for the Statistics section. The process numbers are
+// read only when this is called, never on a timer.
+func (e *Engine) StatsSnapshot() StatsJSON {
+	now := time.Now()
+	out := StatsJSON{Version: Version, UptimeSecs: uptimeSeconds(), Battery: readBattery()}
+	e.mu.Lock()
+	out.TotalAwake = e.usage.TotalAwake
+	out.Runs = e.usage.Runs
+	out.Longest = e.usage.Longest
+	out.FirstDay = e.usage.FirstDay
+	out.LastDay = e.usage.LastDay
+	out.TodaySecs = e.usage.Day(TodayKey(now))
+	out.Awake = e.awakeLocked()
+	if !e.awakeFrom.IsZero() {
+		out.CurrentRun = int64(now.Sub(e.awakeFrom).Seconds())
+	}
+	for _, d := range e.usage.LastDays(14, now) {
+		out.Days = append(out.Days, dayBar{Day: d.Day, Label: d.Label, Secs: d.Secs})
+	}
+	e.mu.Unlock()
+	out.Procs = collectStats()
+	return out
+}
+
+// ShowStats opens the Statistics section instead of the old message box.
 func (e *Engine) ShowStats() {
-	txt := statsText(collectStats())
-	p := filepath.Join(filepath.Dir(settingsPath()), "stats.txt")
-	_ = os.MkdirAll(filepath.Dir(p), 0o755)
-	_ = os.WriteFile(p, []byte(txt), 0o644)
-	msgBox("Never Sleep — الأداء", txt+"\n\nاتحفظ كمان في:\n"+p)
+	e.mu.Lock()
+	e.wantPage = "stats"
+	e.mu.Unlock()
+	e.ShowUI()
 }
 
 // runningProcessNames lists the distinct program names running now (for the "until it closes" picker).

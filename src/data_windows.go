@@ -50,5 +50,6 @@ func ensureDataDir() error {
 }
 
 func settingsPath() string { return filepath.Join(dataDir(), "settings.json") }
+func usagePath() string    { return filepath.Join(dataDir(), "usage.json") }
 func logPath() string      { return filepath.Join(dataDir(), "log.txt") }
 func webviewDir() string   { return filepath.Join(dataDir(), "webview") }
